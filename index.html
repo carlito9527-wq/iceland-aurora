@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冰岛极光观测</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070c17">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="极光观测">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<style>
+:root{
+  color-scheme: dark;
+  /* 布局：单列卡片，先给结论，再给实时数据、逐小时、行程对比。夜里用，只做深色。 */
+  --bg:#070c17;
+  --surface:#0f1728;
+  --surface-2:#16203a;
+  --line:#243049;
+  --text:#e9eef7;
+  --text-2:#9ba9c1;
+  --text-3:#6f7d97;
+  --aurora:#3fd68f;   /* 观测指数（单色深浅） */
+  --cloud:#c5cfdf;    /* 云量（单色深浅） */
+  --kp:#a58cf5;       /* Kp（单色深浅） */
+  --good:#0aac23; --warn:#fbb315; --poor:#8a96ab;
+  --ink:#04130b;
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:var(--font); color:var(--text); font-size:15px; line-height:1.5;
+  background:
+    radial-gradient(1100px 380px at 15% -120px, rgba(63,214,143,.13), transparent 65%),
+    radial-gradient(900px 340px at 95% -140px, rgba(165,140,245,.12), transparent 65%),
+    var(--bg);
+  background-repeat:no-repeat; background-color:var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1080px; margin:0 auto; padding:20px 16px 48px; display:grid; gap:14px}
+h1{font-size:22px; margin:0; font-weight:650; letter-spacing:.01em}
+h2{font-size:15px; margin:0; font-weight:600}
+.sub{color:var(--text-2); font-size:13px}
+.muted{color:var(--text-3); font-size:12px}
+a{color:var(--text); text-underline-offset:3px}
+button,select{font:inherit; color:inherit}
+:focus-visible{outline:2px solid var(--text); outline-offset:2px}
+
+.top{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; justify-content:space-between}
+.status{display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12px; color:var(--text-2)}
+.btn{background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer}
+.btn:hover{border-color:var(--text-3)}
+.btn[disabled]{opacity:.6; cursor:default}
+.badge{border:1px solid var(--line); border-radius:999px; padding:1px 8px}
+.badge.warn{border-color:var(--warn); color:var(--warn)}
+
+.controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+select{background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:7px 10px; min-width:0; max-width:100%}
+.seg{display:flex; flex-wrap:wrap; gap:4px}
+.seg button{background:transparent; border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; color:var(--text-2); font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--surface-2); color:var(--text); border-color:var(--text-3)}
+
+.card{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0}
+.card > header{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; justify-content:space-between; margin-bottom:12px}
+
+/* 结论 */
+.hero{display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:20px}
+.hero .where{color:var(--text-2); font-size:13px}
+.scoreline{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:4px 0 6px}
+.score{font-size:64px; font-weight:650; line-height:1; letter-spacing:-.02em}
+.score small{font-size:16px; font-weight:400; color:var(--text-3); letter-spacing:0}
+.pill{display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 12px; font-size:14px; font-weight:600; border:1px solid currentColor}
+.pill.good{color:#4fd967} .pill.maybe{color:var(--warn)} .pill.poor,.pill.na{color:var(--poor)}
+.hero p{margin:4px 0; max-width:34em}
+.hero .now{margin-top:10px; padding-top:10px; border-top:1px solid var(--line); color:var(--text-2); font-size:14px}
+.meters{display:grid; gap:12px; align-content:start}
+.meter .mh{display:flex; justify-content:space-between; gap:8px; font-size:13px}
+.meter .mh span:last-child{color:var(--text-2); text-align:right}
+.track{height:8px; border-radius:4px; background:var(--surface-2); margin-top:5px; overflow:hidden}
+.track i{display:block; height:100%; border-radius:4px; background:var(--aurora)}
+.meter.cloud .track i{background:var(--cloud)} .meter.kp .track i{background:var(--kp)}
+.facts{font-size:13px; color:var(--text-2); display:grid; gap:2px; margin-top:2px}
+
+/* 实时数据 */
+.tiles{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+.tile{background:var(--surface-2); border-radius:10px; padding:12px; display:grid; gap:4px; min-width:0; align-content:start}
+.t-top{display:flex; justify-content:space-between; gap:8px; align-items:center; font-size:12px; color:var(--text-2)}
+.tag{font-size:11px; border-radius:999px; padding:1px 8px; border:1px solid var(--line); white-space:nowrap; color:var(--text-2)}
+.tag.good{color:#4fd967; border-color:#2a7a3a} .tag.mid{color:var(--warn); border-color:#7a5c14}
+.t-val b{font-size:26px; font-weight:650; line-height:1.15}
+.t-val span{color:var(--text-2); font-size:13px}
+.t-note{font-size:12px; color:var(--text-3); min-height:18px}
+.spark{position:relative; height:44px; touch-action:pan-y}
+.spark svg{display:block; width:100%; height:100%; overflow:visible}
+.spark .ln{fill:none; stroke:var(--text); stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round}
+.spark .ar{fill:var(--text); opacity:.09}
+.spark .zr{stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke}
+.spark .dot{position:absolute; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; background:var(--text); box-shadow:0 0 0 2px var(--surface-2); pointer-events:none}
+.spark .cur{position:absolute; top:0; bottom:0; width:1px; background:var(--text-3); pointer-events:none; display:none}
+
+/* 逐小时 */
+.scroll{overflow-x:auto; padding-bottom:4px}
+.hgrid{display:grid; grid-template-columns:76px repeat(var(--n),minmax(30px,1fr)); grid-template-rows:22px 92px 26px 10px 18px; gap:3px 2px; min-width:calc(76px + var(--n) * 32px)}
+.hl{grid-column:1; position:sticky; left:0; z-index:1; background:var(--surface); font-size:12px; color:var(--text-2); display:flex; align-items:center; padding-right:8px; white-space:nowrap}
+.kpc{grid-row:1; border-radius:4px; font-size:11px; display:flex; align-items:center; justify-content:center; white-space:nowrap; overflow:hidden; background:color-mix(in oklab, var(--kp) calc(var(--v) * 1%), var(--surface-2))}
+.kpc.hi{color:#120a2e; font-weight:600}
+.kpc.far{font-style:italic; color:var(--text-2)}
+.hcol{grid-row:2 / 6; display:grid; grid-template-rows:subgrid; padding:0; border:0; background:none; cursor:pointer; border-radius:6px; min-width:0}
+.hcol.past{opacity:.38}
+.hcol:hover,.hcol.sel{background:rgba(255,255,255,.07)}
+.barbox{display:flex; flex-direction:column; justify-content:flex-end; align-items:center; border-bottom:1px solid var(--line)}
+.barbox .v{font-size:11px; font-variant-numeric:tabular-nums; visibility:hidden; line-height:1.3}
+.hcol.best .v,.hcol.sel .v,.hcol:hover .v{visibility:visible}
+.bar{width:calc(100% - 4px); max-width:26px; min-height:2px; background:var(--aurora); border-radius:4px 4px 0 0}
+.cl{border-radius:4px; font-size:11px; font-variant-numeric:tabular-nums; display:flex; align-items:center; justify-content:center; background:color-mix(in oklab, var(--cloud) calc(var(--c) * 1%), #0a1120)}
+.cl.hi{color:#0d1422}
+.sk{border-radius:2px; position:relative; background:color-mix(in oklab, #02040a calc(var(--d) * 1%), #6c8fc6)}
+.sk i{position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#f4ecd2}
+.hr{font-size:11px; color:var(--text-3); font-variant-numeric:tabular-nums; text-align:center}
+.hcol.now .hr{color:var(--text); font-weight:700}
+.readout{margin-top:12px; display:grid; gap:6px; font-size:13px}
+.readout .rh{font-size:15px; font-weight:600}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+.chip{background:var(--surface-2); border-radius:8px; padding:4px 10px; color:var(--text-2)}
+.chip b{color:var(--text); font-weight:600}
+.legend{display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:var(--text-3); margin-top:10px}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+.sw{width:34px; height:8px; border-radius:2px; display:inline-block}
+
+/* 行程对比 */
+.plan{border-collapse:separate; border-spacing:3px; width:100%; min-width:660px}
+.plan th{font-weight:500; font-size:12px; color:var(--text-2); text-align:center; padding:2px 4px; line-height:1.35; white-space:nowrap}
+.plan th.sp{text-align:left; font-size:14px; color:var(--text); padding-right:10px; position:sticky; left:0; z-index:1; background:var(--surface)}
+.plan th.sp small{display:block; font-size:11px; color:var(--text-3); font-weight:400}
+.plan tr.grp th{text-align:left; font-size:11px; color:var(--text-3); padding-top:8px; letter-spacing:.08em}
+.plan td{padding:0}
+.cell{width:100%; min-width:86px; border:0; border-radius:6px; padding:6px 4px; cursor:pointer; display:grid; justify-items:center; gap:1px; background:color-mix(in oklab, var(--aurora) calc(var(--v) * 1%), var(--surface-2))}
+.cell b{font-size:16px; font-weight:650; line-height:1.2; font-variant-numeric:tabular-nums}
+.cell small{font-size:11px; opacity:.85; white-space:nowrap}
+.cell.hi{color:var(--ink)}
+.cell[aria-pressed="true"]{outline:2px solid var(--text); outline-offset:1px}
+.plan tr.cur th.sp{color:var(--aurora)}
+
+/* 警报与链接 */
+.two{display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:14px}
+.alerts{display:grid; gap:10px; margin:0; padding:0; list-style:none}
+.alerts li{display:grid; gap:2px; padding-left:10px; border-left:2px solid var(--line)}
+.alerts li.live{border-left-color:var(--warn)}
+.alerts .en{font-size:12px; color:var(--text-3)}
+.links{display:grid; gap:10px; margin:0; padding:0; list-style:none}
+.links small{display:block; color:var(--text-3); font-size:12px}
+footer{font-size:12px; color:var(--text-3); display:grid; gap:6px; max-width:70em}
+
+@media (max-width:760px){
+  .hero,.two{grid-template-columns:minmax(0,1fr)}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .score{font-size:54px}
+}
+@media (prefers-reduced-motion:no-preference){ .btn.busy{animation:pulse 1.2s ease-in-out infinite} }
+@keyframes pulse{50%{opacity:.55}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>冰岛极光观测</h1>
+      <div class="sub">实时空间天气 + 云量预报，所有时间均为冰岛时间（UTC）</div>
+    </div>
+    <div class="status">
+      <span id="updated">正在获取数据…</span>
+      <span id="stale"></span>
+      <button class="btn" id="refresh" type="button">刷新</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <label class="sub" for="spot">地点</label>
+    <select id="spot"></select>
+    <div class="seg" id="nights" role="group" aria-label="选择哪一晚"></div>
+  </div>
+
+  <section class="card" aria-labelledby="h-verdict">
+    <h2 id="h-verdict" hidden>结论</h2>
+    <div class="hero" id="hero"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-space">
+    <header><h2 id="h-space">现在的空间天气</h2><span class="muted">NOAA 空间天气预报中心，约每分钟更新</span></header>
+    <div class="tiles" id="tiles"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-hours">
+    <header><h2 id="h-hours">逐小时</h2><span class="muted" id="hours-sub"></span></header>
+    <div id="hours"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-plan">
+    <header><h2 id="h-plan">哪一晚、去哪儿</h2><span class="muted">每格是当晚最高观测指数和那一小时的云量，点一格查看详情</span></header>
+    <div class="scroll" id="plan"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <div class="two">
+    <section class="card" aria-labelledby="h-alerts">
+      <header><h2 id="h-alerts">NOAA 地磁警报</h2><span class="muted">最近 48 小时</span></header>
+      <ul class="alerts" id="alerts"><li class="sub">正在获取数据…</li></ul>
+    </section>
+    <section class="card" aria-labelledby="h-links">
+      <header><h2 id="h-links">出门前再看一眼</h2></header>
+      <ul class="links">
+        <li><a href="https://en.vedur.is/weather/forecasts/aurora/" target="_blank" rel="noopener">冰岛气象局极光预报</a><small>本地云图最准，白色区域是晴空</small></li>
+        <li><a href="https://umferdin.is/en" target="_blank" rel="noopener">路况 umferdin.is</a><small>冬季封路、结冰、风速，夜里开车前必看</small></li>
+        <li><a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">冰岛气象预警</a><small>黄色、橙色、红色天气预警</small></li>
+        <li><a href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel</a><small>官方出行安全提醒</small></li>
+        <li><a href="https://www.swpc.noaa.gov/products/aurora-30-minute-forecast" target="_blank" rel="noopener">NOAA 30 分钟极光图</a><small>极光椭圆现在的位置</small></li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>
+    <div>观测指数 = 黑暗度 × 天空通透度 × 极光活动，取 0–100。黑暗度：太阳低于地平线 6° 开始计分，低于 12° 记满分。天空通透度：低云和中云全额计入，高云按一半计。极光活动：按 Kp 换算，Kp 2 约 60%，Kp 3.5 以上记满分，纬度越高略加分。三天以外的 Kp 用 NOAA 27 天展望的日最大值打八折估算，表里用斜体和“约”标出，只能当参考。</div>
+    <div>这是经验估算，不是保证。极光爆发常常只持续十几分钟，Bz 转南、风速升高时值得多等一会儿。数据来源：NOAA SWPC、Open-Meteo。<span id="sources"></span></div>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ---------- 地点（沿一号公路，北线自西向东，南线自西向东） ---------- */
+const SPOTS = [
+  {id:'blo', zh:'布伦迪欧斯', is:'Blönduós',    lat:65.660, lon:-20.280, reg:'北部'},
+  {id:'aku', zh:'阿克雷里',   is:'Akureyri',    lat:65.683, lon:-18.090, reg:'北部'},
+  {id:'hus', zh:'胡萨维克',   is:'Húsavík',     lat:66.045, lon:-17.338, reg:'北部'},
+  {id:'myv', zh:'米湖',       is:'Mývatn',      lat:65.642, lon:-16.912, reg:'北部'},
+  {id:'kir', zh:'草帽山',     is:'Kirkjufell',  lat:64.942, lon:-23.305, reg:'西部'},
+  {id:'bor', zh:'博尔加内斯', is:'Borgarnes',   lat:64.538, lon:-21.921, reg:'西部'},
+  {id:'rvk', zh:'雷克雅未克', is:'Reykjavík',   lat:64.147, lon:-21.942, reg:'首都圈'},
+  {id:'thi', zh:'辛格维利尔', is:'Þingvellir',  lat:64.256, lon:-21.130, reg:'首都圈'},
+  {id:'hel', zh:'赫拉',       is:'Hella',       lat:63.835, lon:-20.400, reg:'南部'},
+  {id:'vik', zh:'维克',       is:'Vík',         lat:63.419, lon:-19.006, reg:'南部'},
+  {id:'jok', zh:'冰河湖',     is:'Jökulsárlón', lat:64.048, lon:-16.179, reg:'南部'},
+  {id:'hof', zh:'赫本',       is:'Höfn',        lat:64.254, lon:-15.212, reg:'南部'},
+];
+const NIGHTS = 6, HOUR = 36e5, DAY = 864e5;
+
+/* ---------- 小工具 ---------- */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const pad = n => String(n).padStart(2,'0');
+const hm = t => { const d = new Date(t); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+const md = t => { const d = new Date(t); return (d.getUTCMonth()+1) + '/' + d.getUTCDate(); };
+const WD = ['周日','周一','周二','周三','周四','周五','周六'];
+const num = (v,d=0) => v == null || isNaN(v) ? '—' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  if (props) for (const [k,v] of Object.entries(props)){
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()){ if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+function fill(el, ...kids){ el.replaceChildren(...kids.flat().filter(Boolean)); }
+
+/* ---------- 太阳与月亮（低精度公式，误差约 1°，足够判断天黑） ---------- */
+const R = Math.PI/180, E = R*23.4397;
+const j2k = t => t/DAY - 10957.5;
+function sunLon(d){ const M = R*(357.5291+0.98560028*d); return M + R*(1.9148*Math.sin(M)+0.02*Math.sin(2*M)+0.0003*Math.sin(3*M)) + R*102.9372 + Math.PI; }
+function eq(l,b){ return { ra:Math.atan2(Math.sin(l)*Math.cos(E)-Math.tan(b)*Math.sin(E), Math.cos(l)), dec:Math.asin(Math.sin(b)*Math.cos(E)+Math.cos(b)*Math.sin(E)*Math.sin(l)) }; }
+function altOf(d,lat,lon,c){ const H = R*(280.16+360.9856235*d) + R*lon - c.ra; return Math.asin(Math.sin(R*lat)*Math.sin(c.dec)+Math.cos(R*lat)*Math.cos(c.dec)*Math.cos(H))/R; }
+function sunAlt(t,lat,lon){ const d = j2k(t); return altOf(d,lat,lon,eq(sunLon(d),0)); }
+function moon(t,lat,lon){
+  const d = j2k(t), L = R*(218.316+13.176396*d), M = R*(134.963+13.064993*d), F = R*(93.272+13.229350*d);
+  const l = L + R*6.289*Math.sin(M), b = R*5.128*Math.sin(F), s = sunLon(d);
+  const ph = (((l-s) % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+  return { alt:altOf(d,lat,lon,eq(l,b)), illum:(1-Math.cos(Math.acos(Math.cos(b)*Math.cos(l-s))))/2, waxing:ph < Math.PI };
+}
+function moonName(m){ const p = m.illum; if (p < .03) return '新月'; if (p > .97) return '满月'; if (p < .4) return m.waxing ? '娥眉月' : '残月'; if (p < .6) return m.waxing ? '上弦月' : '下弦月'; return m.waxing ? '盈凸月' : '亏凸月'; }
+
+/* ---------- 数据源 ---------- */
+const SW = 'https://services.swpc.noaa.gov/';
+const utc = s => Date.parse(/Z$/.test(s) ? s : s.replace(' ','T') + 'Z');
+const MON = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+const SOURCES = {
+  weather:{ label:'云量预报', url:'https://api.open-meteo.com/v1/forecast?latitude=' + SPOTS.map(s=>s.lat).join(',') + '&longitude=' + SPOTS.map(s=>s.lon).join(',') +
+      '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,apparent_temperature,wind_speed_10m,precipitation&timezone=GMT&past_days=1&forecast_days=7&wind_speed_unit=ms',
+    pick(r){ const out = {}; (Array.isArray(r) ? r : [r]).forEach((x,i) => { const q = x.hourly; if (!SPOTS[i] || !q) return;
+      out[SPOTS[i].id] = { t0:Date.parse(q.time[0] + ':00Z'), cloud:q.cloud_cover, low:q.cloud_cover_low, mid:q.cloud_cover_mid, high:q.cloud_cover_high, temp:q.temperature_2m, feel:q.apparent_temperature, wind:q.wind_speed_10m, rain:q.precipitation }; });
+      if (!Object.keys(out).length) throw new Error('empty'); return out; } },
+  kpf:{ label:'Kp 预报', url:SW+'products/noaa-planetary-k-index-forecast.json',
+    pick(r){ return r.filter(x => x && x.time_tag && x.kp != null).map(x => [utc(x.time_tag), +x.kp, String(x.observed||'')]); } },
+  kp1m:{ label:'实时 Kp', url:SW+'json/planetary_k_index_1m.json',
+    pick(r){ return r.filter(x => x.estimated_kp != null).map(x => [utc(x.time_tag), +x.estimated_kp]).filter((_,i,a) => i % 3 === 0 || i === a.length-1); } },
+  magS:{ label:'磁场现值', url:SW+'products/summary/solar-wind-mag-field.json',
+    pick(r){ const x = r[0]; return { t:utc(x.time_tag), bz:+x.bz_gsm, bt:+x.bt }; } },
+  spdS:{ label:'风速现值', url:SW+'products/summary/solar-wind-speed.json',
+    pick(r){ const x = r[0]; return { t:utc(x.time_tag), v:+x.proton_speed }; } },
+  mag:{ label:'磁场趋势', url:SW+'json/rtsw/rtsw_mag_1m.json',
+    pick(r){ const lim = Date.now() - 3*HOUR; return r.filter(x => x.active && x.bz_gsm != null).map(x => [utc(x.time_tag), +x.bz_gsm, +x.bt]).filter(x => x[0] >= lim).sort((a,b) => a[0]-b[0]); } },
+  wind:{ label:'太阳风趋势', url:SW+'json/rtsw/rtsw_wind_1m.json',
+    pick(r){ const lim = Date.now() - 3*HOUR; return r.filter(x => x.active && x.proton_speed != null).map(x => [utc(x.time_tag), +x.proton_speed, x.proton_density == null ? null : +x.proton_density]).filter(x => x[0] >= lim).sort((a,b) => a[0]-b[0]); } },
+  ovation:{ label:'极光概率图', url:SW+'json/ovation_aurora_latest.json',
+    pick(r){ const g = new Uint8Array(360*181); for (const c of r.coordinates){ const lo = ((Math.round(c[0]) % 360) + 360) % 360, la = Math.round(c[1]) + 90; if (la >= 0 && la <= 180) g[lo*181+la] = c[2]; }
+      const spots = {}; for (const s of SPOTS){ const lo = ((Math.round(s.lon) % 360) + 360) % 360, la = Math.round(s.lat) + 90; let view = 0;
+        for (let dx = -6; dx <= 6; dx++) for (let dy = -1; dy <= 5; dy++){ const y = la + dy; if (y > 180) continue; view = Math.max(view, g[((lo+dx+360) % 360)*181 + y]); }
+        spots[s.id] = { over:g[lo*181+la], view }; }
+      return { obs:utc(r['Observation Time']), fc:utc(r['Forecast Time']), spots }; } },
+  hemi:{ label:'半球功率', url:SW+'text/aurora-nowcast-hemi-power.txt', text:true,
+    pick(r){ const out = []; for (const ln of r.split('\n')){ const m = ln.match(/^(\d{4}-\d\d-\d\d)_(\d\d:\d\d)\s+\S+\s+(\d+)\s+(\d+)/); if (m) out.push([Date.parse(m[1]+'T'+m[2]+':00Z'), +m[3]]); } if (!out.length) throw new Error('empty'); return out.slice(-72); } },
+  outlook:{ label:'27 天展望', url:SW+'text/27-day-outlook.txt', text:true,
+    pick(r){ const out = {}; for (const ln of r.split('\n')){ const m = ln.match(/^(\d{4}) (\w{3}) (\d\d)\s+\d+\s+\d+\s+(\d+)/); if (m && MON[m[2]] != null) out[m[1]+'-'+pad(MON[m[2]]+1)+'-'+m[3]] = +m[4]; } return out; } },
+  alerts:{ label:'NOAA 警报', url:SW+'products/alerts.json',
+    pick(r){ const lim = Date.now() - 2*DAY; return r.filter(x => /Geomagnetic/i.test(x.message||'')).map(x => {
+        const msg = String(x.message), hl = msg.match(/^(?:(EXTENDED|CONTINUED|CANCEL) )?(WARNING|ALERT|WATCH|SUMMARY):\s*(.+?)\s*$/m), vt = msg.match(/Valid To:\s*(\d{4}) (\w{3}) (\d\d) (\d\d)(\d\d) UTC/);
+        return { t:utc(x.issue_datetime), kind:hl ? hl[2] : '', mod:hl ? (hl[1]||'') : '', head:hl ? hl[3] : '', until:vt && MON[vt[2]] != null ? Date.UTC(+vt[1], MON[vt[2]], +vt[3], +vt[4], +vt[5]) : null };
+      }).filter(x => x.t >= lim && x.head).slice(0, 5); } },
+};
+
+/* ---------- 状态与缓存 ---------- */
+const D = {}, M = {};                         // 数据、每个数据源的状态 {at, err}
+const S = { spot:'rvk', night:0, hour:null };
+const CKEY = 'aurora-iceland-v1';
+try { const c = JSON.parse(localStorage.getItem(CKEY) || 'null'); if (c){ Object.assign(D, c.D||{}); Object.assign(M, c.M||{}); if (SPOTS.some(s => s.id === c.spot)) S.spot = c.spot; } } catch(e){}
+let saveT = 0;
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(CKEY, JSON.stringify({ D, M, spot:S.spot })); } catch(e){} }, 400); }
+
+async function load(key){
+  const src = SOURCES[key], ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(src.url, { signal:ctl.signal, cache:'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    D[key] = src.pick(src.text ? await r.text() : await r.json());
+    M[key] = { at:Date.now() };
+  } catch(e){
+    M[key] = { at:M[key] && M[key].at || 0, err:e.name === 'AbortError' ? '超时' : (e.message || '失败') };
+  } finally { clearTimeout(to); }
+  save(); schedule();
+}
+let busy = false;
+async function refresh(){
+  if (busy) return; busy = true;
+  const b = $('#refresh'); b.disabled = true; b.classList.add('busy'); b.textContent = '更新中…';
+  await Promise.allSettled(Object.keys(SOURCES).map(load));
+  busy = false; b.disabled = false; b.classList.remove('busy'); b.textContent = '刷新';
+  lastRefresh = Date.now(); schedule();
+}
+let lastRefresh = 0, raf = 0;
+function schedule(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
+
+/* ---------- 计算 ---------- */
+function nightStart(n){ const d = new Date(); let noon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12); if (d.getUTCHours() < 12) noon -= DAY; return noon + n*DAY; }
+function nightLabel(n){ return n === 0 ? '今晚' : n === 1 ? '明晚' : md(nightStart(n)); }
+function kpAt(t){
+  const now = Date.now(), live = D.kp1m;
+  if (live && live.length && Math.abs(t-now) < HOUR/2 && now - live[live.length-1][0] < HOUR/2) return { kp:live[live.length-1][1], kind:'now' };
+  if (D.kpf) for (let i = D.kpf.length-1; i >= 0; i--){ const b = D.kpf[i]; if (b[0] <= t){ if (t < b[0] + 3*HOUR) return { kp:b[1], kind:b[2] }; break; } }
+  if (D.outlook){ const d = new Date(t), v = D.outlook[d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())]; if (v != null) return { kp:Math.max(0.67, v*0.8), kind:'outlook' }; }
+  return null;
+}
+function computeNight(sp, n){
+  const start = nightStart(n), now = Date.now(), W = D.weather && D.weather[sp.id], hours = [];
+  for (let i = 0; i < 24; i++){
+    const t = start + i*HOUR, mid = t + HOUR/2, alt = sunAlt(mid, sp.lat, sp.lon);
+    if (alt >= 0) continue;
+    const o = { t, alt, past:t + HOUR <= now, now:t <= now && now < t + HOUR, dark:clamp((-6-alt)/6, 0, 1) };
+    const wi = W ? Math.round((t - W.t0)/HOUR) : -1;
+    if (W && wi >= 0 && wi < W.cloud.length && W.cloud[wi] != null){
+      o.cloud = W.cloud[wi]; o.low = W.low[wi]; o.mid = W.mid[wi]; o.high = W.high[wi]; o.temp = W.temp[wi]; o.feel = W.feel[wi]; o.wind = W.wind[wi]; o.rain = W.rain[wi];
+      o.eff = Math.max(o.low||0, o.mid||0, (o.high||0)*0.5); o.sky = 1 - o.eff/100;
+    }
+    const k = kpAt(o.now ? now : mid);
+    if (k){ o.kp = k.kp; o.kpKind = k.kind; o.act = clamp((k.kp + (sp.lat-64.5)*0.3 + 0.5)/4, 0.08, 1); }
+    if (o.sky != null && o.act != null) o.score = Math.round(100*o.dark*o.sky*o.act);
+    const m = moon(mid, sp.lat, sp.lon); o.moonAlt = m.alt; o.moon = m;
+    hours.push(o);
+  }
+  let best = null; for (const x of hours) if (!x.past && x.score != null && (!best || x.score > best.score || x.score === best.score && (x.dark > best.dark || x.dark === best.dark && x.eff < best.eff))) best = x;
+  return { start, hours, best, nowHour:hours.find(x => x.now) || null };
+}
+function windowOf(nt){
+  const hs = nt.hours, b = nt.best; if (!b) return null;
+  const th = Math.max(b.score*0.8, 1); let a = hs.indexOf(b), z = a;
+  while (a > 0 && !hs[a-1].past && hs[a-1].score >= th && hs[a-1].t === hs[a].t - HOUR) a--;
+  while (z < hs.length-1 && hs[z+1].score >= th && hs[z+1].t === hs[z].t + HOUR) z++;
+  return hm(hs[a].t) + '–' + hm(hs[z].t + HOUR);
+}
+function verdict(s){ if (s == null) return { k:'na', label:'数据不足', icon:'…' }; if (s >= 60) return { k:'good', label:'值得出门', icon:'●' }; if (s >= 35) return { k:'maybe', label:'可以碰运气', icon:'◐' }; return { k:'poor', label:'机会不大', icon:'○' }; }
+function limiter(o){ return [[o.dark,'天还不够黑'],[o.sky,'云层太厚'],[o.act,'极光活动偏弱']].sort((a,b) => a[0]-b[0])[0][1]; }
+const kpText = o => o.kp == null ? '—' : (o.kpKind === 'outlook' ? '约 ' : '') + o.kp.toFixed(1);
+const kpKindZh = k => ({ now:'实时估算', observed:'已观测', estimated:'估算', predicted:'预报', outlook:'27 天展望' }[k] || k || '');
+const darkText = a => a > -6 ? '天还亮' : a > -12 ? '暮光' : '全黑';
+const cloudText = o => '云量 ' + num(o.cloud) + '%' + (o.cloud >= 30 && Math.max(o.low||0, o.mid||0) < o.cloud*0.4 ? '（以高云为主，较薄）' : '');
+
+/* ---------- 渲染 ---------- */
+let ALL = {};
+function render(){
+  ALL = {}; for (const s of SPOTS){ ALL[s.id] = []; for (let n = 0; n < NIGHTS; n++) ALL[s.id].push(computeNight(s, n)); }
+  renderStatus(); renderControls(); renderHero(); renderTiles(); renderHours(); renderPlan(); renderAlerts();
+}
+function renderStatus(){
+  const ats = Object.values(M).map(m => m.at || 0), last = Math.max(0, ...ats), fails = Object.keys(SOURCES).filter(k => M[k] && M[k].err);
+  $('#updated').textContent = last ? '数据更新于 ' + md(last) + ' ' + hm(last) : (busy ? '正在获取数据…' : '还没有拿到数据');
+  const st = $('#stale'), old = last && Date.now() - last > 40*6e4;
+  if (fails.length || old){ st.className = 'badge warn'; st.textContent = fails.length === Object.keys(SOURCES).length ? '连不上数据源，显示的是上次的缓存' : old ? '数据已超过 40 分钟' : '部分数据没更新'; st.title = fails.map(k => SOURCES[k].label + '：' + M[k].err).join('；'); }
+  else { st.className = ''; st.textContent = ''; st.removeAttribute('title'); }
+  $('#sources').textContent = fails.length ? ' 这次没更新成功的：' + fails.map(k => SOURCES[k].label).join('、') + '。' : '';
+}
+function renderControls(){
+  const sel = $('#spot');
+  if (!sel.options.length){
+    let grp = null; for (const s of SPOTS){ if (!grp || grp.label !== s.reg){ grp = h('optgroup', { label:s.reg }); sel.append(grp); } grp.append(h('option', { value:s.id, text:s.zh + ' ' + s.is })); }
+    sel.addEventListener('change', () => { S.spot = sel.value; S.hour = null; save(); render(); });
+  }
+  sel.value = S.spot;
+  fill($('#nights'), Array.from({ length:NIGHTS }, (_,n) => h('button', { type:'button', 'aria-pressed':String(S.night === n), text:nightLabel(n) + (n < 2 ? ' ' + md(nightStart(n)) : ' ' + WD[new Date(nightStart(n)).getUTCDay()]), onclick(){ S.night = n; S.hour = null; render(); } })));
+}
+function meter(cls, name, frac, right){ return h('div', { class:'meter ' + cls }, h('div', { class:'mh' }, h('span', { text:name }), h('span', { text:right })), h('div', { class:'track' }, h('i', { style:'width:' + Math.round(clamp(frac||0,0,1)*100) + '%' }))); }
+function renderHero(){
+  const sp = SPOTS.find(s => s.id === S.spot), nt = ALL[sp.id][S.night], b = nt.best, el = $('#hero');
+  const where = h('div', { class:'where', text:sp.zh + ' ' + sp.is + ' · ' + nightLabel(S.night) + '（' + md(nt.start) + ' ' + WD[new Date(nt.start).getUTCDay()] + ' 夜间）' });
+  if (!nt.hours.length){ fill(el, h('div', null, where, h('p', { text:'这一天太阳不落到地平线以下，没有可以看极光的黑夜。' }))); return; }
+  if (!b){ fill(el, h('div', null, where, h('p', { text: nt.hours.every(x => x.past) ? '这一晚已经过去了，换一晚看看。' : busy ? '正在获取云量和 Kp 数据…' : '云量或 Kp 数据没有拿到，点右上角“刷新”再试一次。' }))); return; }
+  const v = verdict(b.score), left = h('div', null, where,
+    h('div', { class:'scoreline' }, h('div', { class:'score' }, String(b.score), h('small', { text:' / 100' })), h('span', { class:'pill ' + v.k }, h('span', { 'aria-hidden':'true', text:v.icon }), v.label)),
+    h('p', null, '最佳时段 ', h('b', { text:windowOf(nt) }), '。' + cloudText(b) + '，Kp ' + kpText(b) + '（' + kpKindZh(b.kpKind) + '），太阳在地平线下 ' + num(-b.alt) + '°。'),
+    b.score < 60 ? h('p', { class:'sub', text:'主要限制：' + limiter(b) + '。' }) : null);
+  // 当晚有没有明显更好的地方
+  let top = null; for (const s of SPOTS){ const x = ALL[s.id][S.night].best; if (x && (!top || x.score > top.x.score)) top = { s, x }; }
+  if (top && top.s.id !== sp.id && top.x.score >= b.score + 15) left.append(h('p', { class:'sub' }, '这一晚条件最好的是 ', h('b', { text:top.s.zh }), '（指数 ' + top.x.score + '，' + hm(top.x.t) + ' 前后，' + cloudText(top.x) + '）。'));
+  if (S.night === 0){
+    const n = nt.nowHour, now = Date.now();
+    if (n && n.score != null) left.append(h('div', { class:'now' }, '现在 ' + hm(now) + '：指数 ', h('b', { text:String(n.score) }), '，' + verdict(n.score).label + (n.score < 60 ? '（' + limiter(n) + '）' : '') + '。'));
+    else if (!n){ const first = nt.hours.find(x => !x.past && x.dark >= 0.5); left.append(h('div', { class:'now', text:first ? '现在天还亮，大约 ' + hm(first.t) + ' 之后才够黑。' : '现在是白天。' })); }
+  }
+  const m = b.moon, moonUp = nt.hours.filter(x => !x.past && x.moonAlt > 0);
+  const right = h('div', { class:'meters' },
+    h('div', { class:'muted', text:'最佳时段（' + hm(b.t) + '）的三个条件' }),
+    meter('kp', '极光活动', b.act, 'Kp ' + kpText(b)),
+    meter('cloud', '云量（越少越好）', (b.cloud||0)/100, '低 ' + num(b.low) + ' · 中 ' + num(b.mid) + ' · 高 ' + num(b.high) + ' %'),
+    meter('', '黑暗度', b.dark, '太阳 ' + num(b.alt) + '° · ' + darkText(b.alt)),
+    h('div', { class:'facts' },
+      h('div', { text:'气温 ' + num(b.temp) + '°C，体感 ' + num(b.feel) + '°C，风 ' + num(b.wind) + ' m/s' + (b.rain > 0 ? '，降水 ' + num(b.rain,1) + ' mm' : '') }),
+      h('div', { text:'月亮：' + moonName(m) + '，亮面 ' + Math.round(m.illum*100) + '%，' + (moonUp.length ? (moonUp.length === nt.hours.filter(x => !x.past).length ? '整晚都在天上' : hm(moonUp[0].t) + ' 起在天上') : '这一晚不在天上') })));
+  fill(el, left, right);
+}
+
+function spark(points, opt){
+  const W = 240, H = 44, P = 5, wrap = h('div', { class:'spark' });
+  if (!points || points.length < 2){ wrap.style.height = 'auto'; wrap.append(h('span', { class:'muted', text:'暂无趋势数据' })); return wrap; }
+  const t0 = points[0][0], t1 = points[points.length-1][0];
+  let lo = Infinity, hi = -Infinity; for (const p of points){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  if (opt.zero){ lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const span = opt.minSpan || 1;
+  if (hi - lo < span){ const c = (hi+lo)/2, pos = lo >= 0; lo = c - span/2; hi = c + span/2; if (pos && lo < 0){ hi -= lo; lo = 0; } }
+  const x = t => (t-t0)/((t1-t0)||1)*W, y = v => P + (1-(v-lo)/(hi-lo))*(H-2*P);
+  const d = points.map((p,i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(''), base = opt.zero ? y(0) : H;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+  const mk = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); svg.append(e); };
+  mk('path', { class:'ar', d:d + 'L' + W + ' ' + base.toFixed(1) + 'L0 ' + base.toFixed(1) + 'Z' });
+  if (opt.zero) mk('line', { class:'zr', x1:0, x2:W, y1:base, y2:base });
+  mk('path', { class:'ln', d });
+  const dot = h('div', { class:'dot' }), cur = h('div', { class:'cur' }), last = points[points.length-1];
+  const put = p => { dot.style.left = x(p[0])/W*100 + '%'; dot.style.top = y(p[1])/H*100 + '%'; };
+  put(last); wrap.append(svg, cur, dot);
+  wrap.addEventListener('pointermove', e => { const r = wrap.getBoundingClientRect(), t = t0 + clamp((e.clientX-r.left)/r.width, 0, 1)*(t1-t0);
+    let bp = points[0]; for (const p of points) if (Math.abs(p[0]-t) < Math.abs(bp[0]-t)) bp = p;
+    put(bp); cur.style.display = 'block'; cur.style.left = x(bp[0])/W*100 + '%'; opt.onHover && opt.onHover(bp); });
+  wrap.addEventListener('pointerleave', () => { put(last); cur.style.display = 'none'; opt.onHover && opt.onHover(null); });
+  return wrap;
+}
+function tile(o){
+  const note = h('div', { class:'t-note', text:o.note || '' });
+  return h('div', { class:'tile' },
+    h('div', { class:'t-top' }, h('span', { text:o.name }), o.tag ? h('span', { class:'tag ' + o.tag[0], text:o.tag[1] }) : null),
+    h('div', { class:'t-val' }, h('b', { text:o.value }), o.unit ? h('span', { text:' ' + o.unit }) : null),
+    o.series ? spark(o.series, { zero:o.zero, minSpan:o.minSpan, onHover:p => { note.textContent = p ? hm(p[0]) + ' · ' + o.fmt(p[1]) : (o.note || ''); } }) : null,
+    note);
+}
+function renderTiles(){
+  const out = [], sp = SPOTS.find(s => s.id === S.spot), lastOf = a => a && a.length ? a[a.length-1] : null;
+  const k = lastOf(D.kp1m);
+  out.push(tile({ name:'Kp 指数（实时估算）', value:k ? k[1].toFixed(1) : '—', tag:k ? (k[1] >= 5 ? ['good','地磁暴 G' + Math.min(5, Math.floor(k[1])-4)] : k[1] >= 4 ? ['good','很活跃'] : k[1] >= 2 ? ['good','活跃，冰岛可见'] : ['','平静']) : null,
+    series:D.kp1m, minSpan:3, fmt:v => 'Kp ' + v.toFixed(1), note:k ? '近 6 小时 · 最新 ' + hm(k[0]) : '没有拿到数据' }));
+  const mg = lastOf(D.mag), ms = D.magS, bz = mg && (!ms || mg[0] >= ms.t - 6e5) ? { t:mg[0], bz:mg[1], bt:mg[2] } : ms;
+  out.push(tile({ name:'行星际磁场 Bz', value:bz ? num(bz.bz,1) : '—', unit:'nT', tag:bz ? (bz.bz <= -5 ? ['good','强南向，很有利'] : bz.bz <= -1.5 ? ['good','南向，有利'] : bz.bz >= 1.5 ? ['mid','北向，不利'] : ['','接近零']) : null,
+    series:D.mag && D.mag.map(p => [p[0], p[1]]), zero:true, minSpan:6, fmt:v => 'Bz ' + num(v,1) + ' nT', note:bz ? '近 3 小时 · 总强度 Bt ' + num(bz.bt,1) + ' nT' : '没有拿到数据' }));
+  const wd = lastOf(D.wind), ss = D.spdS, spd = wd && (!ss || wd[0] >= ss.t - 6e5) ? { t:wd[0], v:wd[1] } : ss;
+  out.push(tile({ name:'太阳风速度', value:spd ? num(spd.v) : '—', unit:'km/s', tag:spd ? (spd.v >= 650 ? ['good','高速流'] : spd.v >= 500 ? ['good','偏快，有利'] : spd.v >= 400 ? ['','中等'] : ['','偏慢']) : null,
+    series:D.wind && D.wind.map(p => [p[0], p[1]]), minSpan:120, fmt:v => num(v) + ' km/s', note:spd ? '近 3 小时 · 最新 ' + hm(spd.t) : '没有拿到数据' }));
+  const dn = D.wind && D.wind.filter(p => p[2] != null).map(p => [p[0], p[2]]), dl = lastOf(dn);
+  out.push(tile({ name:'太阳风密度', value:dl ? num(dl[1],1) : '—', unit:'个/cm³', tag:dl ? (dl[1] >= 10 ? ['good','偏高，有利'] : dl[1] >= 3 ? ['','正常'] : ['','稀薄']) : null,
+    series:dn, minSpan:6, fmt:v => num(v,1) + ' 个/cm³', note:dl ? '近 3 小时 · 最新 ' + hm(dl[0]) : '没有拿到数据' }));
+  const hp = lastOf(D.hemi);
+  out.push(tile({ name:'北半球极光功率', value:hp ? num(hp[1]) : '—', unit:'GW', tag:hp ? (hp[1] >= 50 ? ['good','强'] : hp[1] >= 20 ? ['good','中等，可见'] : ['','偏弱']) : null,
+    series:D.hemi, minSpan:30, fmt:v => num(v) + ' GW', note:hp ? '今天的走势 · 预报至 ' + hm(hp[0]) : '没有拿到数据' }));
+  const ov = D.ovation && D.ovation.spots[sp.id];
+  out.push(tile({ name:'极光概率 · ' + sp.zh, value:ov ? String(ov.view) : '—', unit:'% 视野内最高', tag:ov ? (ov.view >= 30 ? ['good','明显'] : ov.view >= 10 ? ['good','有机会'] : ['','偏低']) : null,
+    note:ov ? '头顶 ' + ov.over + '% · OVATION 模型，预报至 ' + hm(D.ovation.fc) : '没有拿到数据' }));
+  fill($('#tiles'), out);
+}
+
+let hoursKey = '', userPick = false;
+function renderHours(){
+  const sp = SPOTS.find(s => s.id === S.spot), nt = ALL[sp.id][S.night], hs = nt.hours.filter(x => !x.past), el = $('#hours');
+  $('#hours-sub').textContent = sp.zh + ' · ' + nightLabel(S.night) + ' ' + md(nt.start) + '，点一列看那一小时';
+  if (!hs.length){ fill(el, h('p', { class:'sub', text:nt.hours.length ? '这一晚已经过去了。' : '这一天没有黑夜。' })); return; }
+  const selT = S.hour != null && hs.some(x => x.t === S.hour) ? S.hour : (nt.best || nt.nowHour || hs[0]).t;
+  const grid = h('div', { class:'hgrid', style:'--n:' + hs.length });
+  [['Kp 预报',1],['观测指数',2],['云量 %',3],['天色 / 月亮',4],['时间',5]].forEach(([t,r]) => grid.append(h('div', { class:'hl', style:'grid-row:' + r, text:t })));
+  for (let i = 0; i < hs.length;){ let j = i; while (j+1 < hs.length && hs[j+1].kp === hs[i].kp && hs[j+1].kpKind === hs[i].kpKind) j++;
+    const o = hs[i], v = o.kp == null ? 0 : clamp(o.kp/6*100, 6, 100);
+    grid.append(h('div', { class:'kpc' + (v > 55 ? ' hi' : '') + (o.kpKind === 'outlook' ? ' far' : ''), style:'grid-column:' + (i+2) + ' / span ' + (j-i+1) + ';--v:' + v.toFixed(0), text:kpText(o), title:kpKindZh(o.kpKind) }));
+    i = j+1; }
+  hs.forEach((o,i) => {
+    const c = o.cloud == null ? 0 : o.cloud;
+    grid.append(h('button', { type:'button', class:'hcol' + (o.past ? ' past' : '') + (o.now ? ' now' : '') + (o === nt.best ? ' best' : '') + (o.t === selT ? ' sel' : ''), style:'grid-column:' + (i+2),
+        'aria-label':hm(o.t) + '，观测指数 ' + (o.score == null ? '无数据' : o.score) + '，云量 ' + num(o.cloud) + '%', onclick(){ S.hour = o.t; userPick = true; renderHours(); } },
+      h('div', { class:'barbox' }, h('span', { class:'v', text:o.score == null ? '' : String(o.score) }), o.score == null ? null : h('div', { class:'bar', style:'height:' + Math.round(o.score*0.72) + 'px' })),
+      h('div', { class:'cl' + (c > 55 ? ' hi' : ''), style:'--c:' + Math.round(c), text:o.cloud == null ? '—' : String(Math.round(o.cloud)) }),
+      h('div', { class:'sk', style:'--d:' + Math.round(clamp((-o.alt)/12, 0, 1)*100) }, o.moonAlt > 0 ? h('i', { style:'opacity:' + (0.3 + 0.7*o.moon.illum).toFixed(2) }) : null),
+      h('div', { class:'hr', text:pad(new Date(o.t).getUTCHours()) })));
+  });
+  const o = hs.find(x => x.t === selT), v = verdict(o.score);
+  const ro = h('div', { class:'readout', 'aria-live':'polite' },
+    h('div', { class:'rh', text:md(o.t) + ' ' + hm(o.t) + '–' + hm(o.t + HOUR) + (o.now ? '（现在）' : o.past ? '（已过去）' : '') + ' · 指数 ' + (o.score == null ? '—' : o.score) + ' · ' + v.label }),
+    h('div', { class:'chips' },
+      h('span', { class:'chip' }, '云量 ', h('b', { text:num(o.cloud) + '%' }), ' 低 ' + num(o.low) + ' / 中 ' + num(o.mid) + ' / 高 ' + num(o.high)),
+      h('span', { class:'chip' }, 'Kp ', h('b', { text:kpText(o) }), ' ' + kpKindZh(o.kpKind)),
+      h('span', { class:'chip' }, '太阳 ', h('b', { text:num(o.alt) + '°' }), ' ' + darkText(o.alt)),
+      h('span', { class:'chip' }, '月亮 ', h('b', { text:o.moonAlt > 0 ? '高度 ' + num(o.moonAlt) + '°' : '未升起' }), ' 亮面 ' + Math.round(o.moon.illum*100) + '%'),
+      h('span', { class:'chip' }, h('b', { text:num(o.temp) + '°C' }), ' 体感 ' + num(o.feel) + '°C · 风 ' + num(o.wind) + ' m/s' + (o.rain > 0 ? ' · 降水 ' + num(o.rain,1) + ' mm' : ''))));
+  const lg = h('div', { class:'legend' },
+    h('span', null, h('i', { class:'sw', style:'background:linear-gradient(90deg,#0a1120,var(--cloud))' }), '云量：深色是晴空，越白云越多'),
+    h('span', null, h('i', { class:'sw', style:'background:linear-gradient(90deg,#6c8fc6,#02040a)' }), '天色：蓝是暮光，黑是全黑，圆点表示月亮在天上'),
+    h('span', null, h('i', { class:'sw', style:'background:linear-gradient(90deg,var(--surface-2),var(--kp))' }), 'Kp：越亮越活跃'));
+  const old = el.querySelector('.scroll'), keep = old ? old.scrollLeft : 0, key = S.spot + ':' + S.night + ':' + selT, sc = h('div', { class:'scroll' }, grid);
+  fill(el, sc, ro, lg);
+  if (key === hoursKey) sc.scrollLeft = keep;
+  else { hoursKey = key; const se = grid.querySelector('.hcol.sel'); if (se && !userPick) sc.scrollLeft = se.offsetLeft - sc.clientWidth/2 + se.offsetWidth/2; else sc.scrollLeft = keep; }
+  userPick = false;
+}
+
+function renderPlan(){
+  const kpMax = n => { let m = null; for (const s of SPOTS) for (const x of ALL[s.id][n].hours) if (!x.past && x.dark > 0 && x.kp != null && (m == null || x.kp > m.kp)) m = x; return m; };
+  const head = h('tr', null, h('th', { class:'sp', text:'' }), Array.from({ length:NIGHTS }, (_,n) => { const k = kpMax(n), st = nightStart(n);
+    return h('th', { scope:'col' }, nightLabel(n) + (n < 2 ? ' ' + md(st) : ''), h('br'), WD[new Date(st).getUTCDay()] + ' · Kp ' + (k ? kpText(k) : '—')); }));
+  const rows = []; let reg = null;
+  for (const s of SPOTS){
+    if (s.reg !== reg){ reg = s.reg; rows.push(h('tr', { class:'grp' }, h('th', { colspan:NIGHTS+1, scope:'colgroup', text:reg }))); }
+    rows.push(h('tr', { class:s.id === S.spot ? 'cur' : '' }, h('th', { class:'sp', scope:'row' }, s.zh, h('small', { text:s.is })),
+      ALL[s.id].map((nt,n) => { const b = nt.best;
+        return h('td', null, h('button', { type:'button', class:'cell' + (b && b.score > 55 ? ' hi' : ''), style:'--v:' + (b ? b.score : 0), 'aria-pressed':String(s.id === S.spot && n === S.night),
+          'aria-label':s.zh + ' ' + nightLabel(n) + '，最高指数 ' + (b ? b.score + '，' + hm(b.t) + '，云量 ' + num(b.cloud) + '%' : '无数据'),
+          onclick(){ S.spot = s.id; S.night = n; S.hour = null; save(); render(); } },
+          h('b', { text:b ? String(b.score) : '—' }), h('small', { text:b ? hm(b.t) + ' · 云 ' + num(b.cloud) : (nt.hours.length ? '无数据' : '无夜晚') }))); })));
+  }
+  fill($('#plan'), h('table', { class:'plan' }, h('thead', null, head), h('tbody', null, rows)));
+}
+
+function zhAlert(s){
+  let m;
+  if ((m = s.match(/Geomagnetic K-index of (\d)( expected)?/i))) return (m[2] ? '预计地磁 K 指数达到 ' : '地磁 K 指数已达到 ') + m[1];
+  if ((m = s.match(/Geomagnetic Storm Category (G\d)( or Greater)? Predicted/i))) return '预计出现 ' + m[1] + (m[2] ? ' 或更强' : '') + ' 级地磁暴';
+  if (/Sudden Impulse/i.test(s)) return /expected/i.test(s) ? '预计太阳风激波到达（地磁急始）' : '太阳风激波已到达（地磁急始）';
+  return null;
+}
+function renderAlerts(){
+  const el = $('#alerts'), a = D.alerts;
+  if (!a){ fill(el, h('li', { class:'sub', text:M.alerts && M.alerts.err ? '没有拿到警报数据。' : '正在获取数据…' })); return; }
+  if (!a.length){ fill(el, h('li', { class:'sub', text:'最近 48 小时没有地磁警报，地磁比较平静。' })); return; }
+  const kind = { WARNING:'预警', ALERT:'警报', WATCH:'关注', SUMMARY:'总结' }, mod = { EXTENDED:'延长', CONTINUED:'持续', CANCEL:'取消' };
+  fill(el, a.map(x => { const live = x.until && x.until > Date.now(), zh = zhAlert(x.head);
+    return h('li', { class:live ? 'live' : '' },
+      h('div', null, h('b', { text:(mod[x.mod] || '') + (kind[x.kind] || x.kind) + '：' }), zh || x.head),
+      h('div', { class:'en', text:(zh ? x.head + ' · ' : '') + '发布于 ' + md(x.t) + ' ' + hm(x.t) + (x.until ? (live ? ' · 有效至 ' : ' · 已于 ') + md(x.until) + ' ' + hm(x.until) + (live ? '' : ' 到期') : '') })); }));
+}
+
+/* ---------- 启动 ---------- */
+$('#refresh').addEventListener('click', refresh);
+render(); refresh();
+setInterval(() => { if (!document.hidden) refresh(); else schedule(); }, 10*6e4);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastRefresh > 5*6e4) refresh(); });
+</script>
+</body>
+</html>
