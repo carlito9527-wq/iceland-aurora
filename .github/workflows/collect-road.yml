@@ -1,0 +1,37 @@
+# 定时采集冰岛公路局官方路况和气象预警，写到 data 分支的 road.json，供 road.html 读取。
+name: Collect road status
+
+on:
+  schedule:
+    - cron: '4,19,34,49 * * * *'   # 约每 15 分钟一次（GitHub 的定时任务可能延迟）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect-road
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Collect and publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth 1 --branch main "$url" src
+          git clone --quiet --depth 1 --branch data "$url" out
+          node --version
+          node src/tools/collect.mjs out/road.json
+          cd out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add road.json
+          # data 分支只保留一个提交，仓库不会越跑越大
+          git commit --quiet --amend --reset-author -m "data: road status and warnings $(date -u +%FT%TZ)"
+          git push --quiet --force origin HEAD:data
