@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冰岛行车安全</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070c17">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="行车安全">
+<link rel="apple-touch-icon" href="icon-road.png">
+<link rel="icon" type="image/png" href="icon-road.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  color-scheme: dark;
+  /* 布局：单列卡片，先给“这段路今天能不能走”，再给位置地图、沿途逐小时、实况、换一天。和极光页同一套夜间配色。 */
+  --bg:#070c17;
+  --surface:#0f1728;
+  --surface-2:#16203a;
+  --line:#243049;
+  --text:#e9eef7;
+  --text-2:#9ba9c1;
+  --text-3:#6f7d97;
+  --l0:#0aac23;  /* 正常 */
+  --l1:#fbb315;  /* 注意 */
+  --l2:#f18a59;  /* 危险 */
+  --l3:#dc3c3d;  /* 极危险 */
+  --me:#5aa9ff;  /* 我的位置 */
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:var(--font); color:var(--text); font-size:15px; line-height:1.5;
+  background:radial-gradient(1100px 380px at 15% -120px, rgba(90,169,255,.12), transparent 65%), radial-gradient(900px 340px at 95% -140px, rgba(241,138,89,.09), transparent 65%), var(--bg);
+  background-repeat:no-repeat; background-color:var(--bg); -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1080px; margin:0 auto; padding:20px 16px 48px; display:grid; gap:14px}
+h1{font-size:22px; margin:0; font-weight:650; letter-spacing:.01em}
+h2{font-size:15px; margin:0; font-weight:600}
+h3{font-size:13px; margin:0 0 6px; font-weight:600; color:var(--text-2)}
+.sub{color:var(--text-2); font-size:13px}
+.muted{color:var(--text-3); font-size:12px}
+a{color:var(--text); text-underline-offset:3px}
+button,select{font:inherit; color:inherit}
+:focus-visible{outline:2px solid var(--text); outline-offset:2px}
+p{margin:4px 0}
+
+.top{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; justify-content:space-between}
+.status{display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12px; color:var(--text-2)}
+.btn{background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer}
+.btn:hover{border-color:var(--text-3)}
+.btn[disabled]{opacity:.6; cursor:default}
+.btn.main{background:var(--me); border-color:var(--me); color:#04101f; font-weight:600}
+.badge{border:1px solid var(--line); border-radius:999px; padding:1px 8px}
+.badge.warn{border-color:var(--l1); color:var(--l1)}
+.controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+select{background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:7px 10px; min-width:0; width:100%; max-width:440px; flex:1 1 220px}
+.seg{display:flex; flex-wrap:wrap; gap:4px}
+.seg button{background:transparent; border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; color:var(--text-2); font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--surface-2); color:var(--text); border-color:var(--text-3)}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0}
+.card > header{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; justify-content:space-between; margin-bottom:12px}
+.scroll{overflow-x:auto; padding-bottom:4px}
+
+/* 等级：颜色之外都带形状图标和文字 */
+.lv{display:inline-flex; align-items:center; gap:5px; white-space:nowrap}
+.lv i{font-style:normal; font-size:.85em}
+.l0{--c:var(--l0)} .l1{--c:var(--l1)} .l2{--c:var(--l2)} .l3{--c:var(--l3)} .ln{--c:var(--text-3)}
+.lv i{color:var(--c)}
+.pill{display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 11px; font-size:13px; font-weight:600; border:1px solid var(--c); color:var(--c)}
+
+/* 结论 */
+.hero{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:20px}
+.where{color:var(--text-2); font-size:13px}
+.verdict{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 8px}
+.verdict .big{font-size:34px; font-weight:650; line-height:1.15; letter-spacing:-.01em}
+.verdict .mark{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; font-size:22px; background:color-mix(in oklab, var(--c) 22%, var(--surface-2)); color:var(--c); border:1px solid var(--c)}
+.hero p{max-width:36em}
+.notice{margin-top:10px; padding:8px 10px; border-left:3px solid var(--c); background:color-mix(in oklab, var(--c) 10%, var(--surface)); border-radius:0 8px 8px 0; font-size:14px}
+.facts{display:grid; gap:8px; align-content:start}
+.fact{background:var(--surface-2); border-radius:10px; padding:10px 12px}
+.fact .k{font-size:12px; color:var(--text-2)}
+.fact .v{font-size:20px; font-weight:650; line-height:1.25}
+.fact .v small{font-size:12px; font-weight:400; color:var(--text-2)}
+.fact .w{font-size:12px; color:var(--text-3)}
+.factrow{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+
+/* 位置与地图 */
+.geo{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:16px}
+.coord{font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.3; word-break:break-word}
+.geo .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px}
+#map{height:320px; border-radius:10px; background:var(--surface-2); overflow:hidden; z-index:0}
+.leaflet-container{background:#0b1220; font-family:var(--font)}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.55)}  /* 浅色底图压成夜间色 */
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface-2); color:var(--text); box-shadow:0 2px 12px rgba(0,0,0,.5)}
+.leaflet-popup-content{margin:10px 12px; font-size:13px; line-height:1.5}
+.leaflet-container a.leaflet-popup-close-button{color:var(--text-2)}
+.leaflet-control-attribution{background:rgba(7,12,23,.7) !important; color:var(--text-3) !important; font-size:10px}
+.leaflet-control-attribution a{color:var(--text-2) !important}
+.leaflet-bar a{background:var(--surface-2); color:var(--text); border-color:var(--line)}
+.leaflet-bar a:hover{background:var(--surface)}
+.strip{display:flex; gap:2px; margin-top:8px}
+.strip span{flex:1; min-width:0; border-radius:4px; padding:3px 0; text-align:center; font-size:11px; line-height:1.3; background:color-mix(in oklab, var(--c) var(--m), var(--surface-2)); color:var(--fg)}
+
+/* 沿途逐小时 */
+.hgrid{display:grid; grid-template-columns:138px repeat(var(--n),minmax(28px,1fr)); gap:2px; min-width:calc(138px + var(--n) * 30px)}
+.hl{grid-column:1; position:sticky; left:0; z-index:1; background:var(--surface); font-size:13px; line-height:1.2; display:flex; flex-direction:column; justify-content:center; padding-right:8px; min-height:32px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.hl small{font-size:11px; color:var(--text-3)}
+.hh{font-size:11px; color:var(--text-3); text-align:center; font-variant-numeric:tabular-nums; align-self:end}
+.sk{height:8px; border-radius:2px; align-self:center; background:color-mix(in oklab, #02040a calc(var(--d) * 1%), #6c8fc6)}
+.cell{border:0; padding:0; border-radius:5px; min-height:32px; cursor:pointer; font-size:12px; font-weight:600; display:grid; place-items:center; background:color-mix(in oklab, var(--c) var(--m), var(--surface-2)); color:var(--fg)}
+.cell.eta{box-shadow:inset 0 0 0 2px var(--text)}
+.cell.sel{outline:2px solid var(--me); outline-offset:1px}
+.cell.past{opacity:.4}
+.m0{--m:0%; --fg:var(--text-3); --c:var(--l0)} .m1{--m:50%; --fg:#1c1400; --c:var(--l1)} .m2{--m:82%; --fg:#1f0c02; --c:var(--l2)} .m3{--m:100%; --fg:#fff; --c:var(--l3)} .mn{--m:0%; --fg:var(--text-3); --c:var(--text-3)}
+.readout{margin-top:12px; display:grid; gap:6px; font-size:13px}
+.readout .rh{font-size:15px; font-weight:600; display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+.chip{background:var(--surface-2); border-radius:8px; padding:4px 10px; color:var(--text-2)}
+.chip b{color:var(--text); font-weight:600}
+.chip.lvc{border-left:3px solid var(--c)}
+.legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--text-3); margin-top:10px}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+.sw{width:18px; height:12px; border-radius:3px; display:inline-block; background:color-mix(in oklab, var(--c) var(--m), var(--surface-2))}
+
+/* 实况 */
+.segs{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px}
+.segc{border-radius:8px; padding:4px 10px; font-size:12px; background:var(--surface-2); border-left:3px solid var(--c); color:var(--text-2)}
+.segc b{color:var(--text); font-weight:600}
+table{border-collapse:collapse; width:100%}
+.live{min-width:520px; font-size:13px}
+.live th{font-weight:500; font-size:12px; color:var(--text-2); text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); white-space:nowrap}
+.live td{padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:middle; white-space:nowrap}
+.live td.nm small{display:block; font-size:11px; color:var(--text-3)}
+.live td b{font-variant-numeric:tabular-nums}
+.live tr.cams td{white-space:normal; padding:8px}
+.camrow{display:flex; gap:8px; overflow-x:auto}
+.camrow img{height:170px; max-width:none; border-radius:8px; background:var(--surface-2)}
+
+/* 换一天 */
+.plan{border-collapse:separate; border-spacing:3px; min-width:700px}
+.plan th{font-weight:500; font-size:12px; color:var(--text-2); text-align:center; padding:2px 4px; line-height:1.35; white-space:nowrap}
+.plan th.sp{text-align:left; font-size:13px; color:var(--text); padding-right:10px; position:sticky; left:0; z-index:1; background:var(--surface); white-space:normal; min-width:150px}
+.plan th.sp small{display:block; font-size:11px; color:var(--text-3); font-weight:400}
+.plan td{padding:0}
+.pc{width:100%; min-width:76px; border:0; border-radius:6px; padding:6px 4px; cursor:pointer; display:grid; justify-items:center; gap:1px; position:relative; background:color-mix(in oklab, var(--c) var(--m), var(--surface-2)); color:var(--fg)}
+.pc b{font-size:13px; font-weight:650; line-height:1.3; white-space:nowrap}
+.pc small{font-size:11px; opacity:.85; white-space:nowrap}
+.pc.m0{--fg:var(--text)}
+.pc[aria-pressed="true"]{outline:2px solid var(--me); outline-offset:1px}
+.pc .tag{position:absolute; top:-5px; right:-3px; font-size:10px; font-weight:600; background:var(--text); color:#0b1220; border-radius:4px; padding:0 4px; line-height:1.5}
+
+.two{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px}
+.alerts{display:grid; gap:10px; margin:0; padding:0; list-style:none}
+.alerts li{display:grid; gap:2px; padding-left:10px; border-left:3px solid var(--c)}
+.alerts .en{font-size:12px; color:var(--text-3)}
+.outlook{white-space:pre-line; font-size:13px; color:var(--text-2); max-width:60em}
+.sos{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+.sos .fact .v{font-size:24px}
+.links{display:flex; flex-wrap:wrap; gap:8px 18px; margin:12px 0 0; padding:0; list-style:none; font-size:14px}
+footer{font-size:12px; color:var(--text-3); display:grid; gap:6px; max-width:72em}
+
+@media (max-width:760px){
+  .hero,.geo,.two{grid-template-columns:minmax(0,1fr)}
+  .verdict .big{font-size:28px}
+  .sos{grid-template-columns:minmax(0,1fr)}
+  #map{height:280px}
+}
+@media (prefers-reduced-motion:no-preference){ .btn.busy{animation:pulse 1.2s ease-in-out infinite} }
+@keyframes pulse{50%{opacity:.55}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>冰岛行车安全</h1>
+      <div class="sub">沿路线看风、雪、结冰和能见度，所有时间均为冰岛时间（UTC） · <a id="nav-aurora" href="./">极光观测</a></div>
+    </div>
+    <div class="status">
+      <span id="updated">正在获取数据…</span>
+      <span id="stale"></span>
+      <button class="btn" id="refresh" type="button">刷新</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <label class="sub" for="leg">路段</label>
+    <select id="leg"></select>
+    <div class="seg" id="days" role="group" aria-label="选择哪一天"></div>
+  </div>
+
+  <section class="card" aria-labelledby="h-verdict">
+    <h2 id="h-verdict" hidden>结论</h2>
+    <div class="hero" id="hero"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-geo">
+    <header><h2 id="h-geo">我的位置</h2><span class="muted">地图上的圆点是沿途监控点，颜色是所选这天按建议时间经过时的风险</span></header>
+    <div class="geo">
+      <div id="geo"></div>
+      <div id="map" role="img" aria-label="路线地图"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-grid">
+    <header><h2 id="h-grid">沿途逐小时预报</h2><span class="muted" id="grid-sub"></span></header>
+    <div id="grid"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-live">
+    <header><h2 id="h-live">现在路上的实况</h2><span class="muted" id="live-sub"></span></header>
+    <div id="live"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-plan">
+    <header><h2 id="h-plan">哪天走哪段更稳妥</h2><span class="muted">每格是那天挑最好的出发时间后，沿途会遇到的最高风险，点一格查看</span></header>
+    <div class="scroll" id="plan"><p class="sub">正在获取数据…</p></div>
+  </section>
+
+  <div class="two">
+    <section class="card" aria-labelledby="h-alerts">
+      <header><h2 id="h-alerts">气象局预警</h2><span class="muted" id="alerts-sub"></span></header>
+      <ul class="alerts" id="alerts"><li class="sub">正在获取数据…</li></ul>
+    </section>
+    <section class="card" aria-labelledby="h-outlook">
+      <header><h2 id="h-outlook">气象局文字预报</h2><span class="muted">冰岛气象局英文原文</span></header>
+      <div id="outlook"><p class="sub">正在获取数据…</p></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-sos">
+    <header><h2 id="h-sos">紧急情况和官方信息</h2></header>
+    <div class="sos">
+      <div class="fact"><div class="k">报警、救援、医疗</div><div class="v">112</div><div class="w">能打电话也能发短信。报位置时念上面“我的位置”里的坐标。</div></div>
+      <div class="fact"><div class="k">公路局路况电话</div><div class="v">1777</div><div class="w">在冰岛境内拨打，问某段路现在能不能走。</div></div>
+      <div class="fact"><div class="k">被困在车里</div><div class="v" style="font-size:16px">留在车内，别步行求援</div><div class="w">开双闪，排气管别被雪堵住，打 112。</div></div>
+    </div>
+    <ul class="links">
+      <li><a href="https://umferdin.is/en" target="_blank" rel="noopener">公路局实时路况地图</a></li>
+      <li><a href="https://en.vedur.is/alerts" target="_blank" rel="noopener">气象局预警</a></li>
+      <li><a href="https://en.vedur.is/weather/forecasts/elements/" target="_blank" rel="noopener">气象局风雪预报图</a></li>
+      <li><a href="https://safetravel.is/" target="_blank" rel="noopener">SafeTravel 出行提醒</a></li>
+    </ul>
+  </section>
+
+  <footer>
+    <div>风险分四级，取各项里最高的一项。风：阵风 15 / 23 / 30 m/s 或平均风 11 / 18 / 24 m/s 起分别记注意 / 危险 / 极危险。降雪：0.3 / 1.5 / 4 cm 每小时。吹雪：正在下雪或过去 24 小时有 1 cm 以上新雪、气温不高于 0.5°C，且平均风达到 9 / 13 / 18 m/s。结冰：气温在 −2 到 2°C 之间有降水记注意，零下还在下雨或冻雨记危险。能见度：低于 1000 米注意，低于 200 米危险。</div>
+    <div>出发时间的评估假设匀速走完全程，只看你到达每个点前后一小时的预报。这是按天气模式估算的，山口和风口的实际阵风常比预报大，出发前以公路局路况和实测阵风为准。数据来源：Open-Meteo、冰岛气象局、冰岛公路局、MeteoAlarm；路线来自 OpenStreetMap。<span id="sources"></span></div>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+const HOUR = 36e5, DAY = 864e5, DAYS = 7, H0 = 6, H1 = 22;
+const CAM = 'https://www.vegagerdin.is/vgdata/vefmyndavelar/';
+const ROAD_URLS = ['https://raw.githubusercontent.com/carlito9527-wq/iceland-aurora/data/road.json', 'data/road.json'];
+
+/* ---------- 监控点：城镇用中文名，山口和风口用路牌上的冰岛语名 ---------- */
+const cam3 = n => [n + '_1', n + '_2', n + '_3'];
+const PTS = {
+  rvk:{ n:'雷克雅未克', is:'Reykjavík', lat:64.1466, lon:-21.9426, st:1475 },
+  kja:{ n:'Kjalarnes', tag:'风口', lat:64.2107, lon:-21.7666, st:31579, cam:['blikdalsa_1','blikdalsa_2'] },
+  haf:{ n:'Hafnarfjall', tag:'风口', lat:64.4755, lon:-21.9603, st:31674, cam:cam3('hafnarfjall') },
+  bor:{ n:'博尔加内斯', is:'Borgarnes', lat:64.538, lon:-21.921 },
+  vgm:{ n:'Vegamót', tag:'路口', lat:64.845, lon:-22.72, st:31958 },
+  arn:{ n:'阿尔纳斯塔皮', is:'Arnarstapi', lat:64.766, lon:-23.622 },
+  fro:{ n:'Fróðárheiði', tag:'山口', lat:64.8482, lon:-23.4813, st:31931, cam:cam3('frodarheidi') },
+  ola:{ n:'奥拉夫斯维克', is:'Ólafsvík', lat:64.894, lon:-23.709, st:1924 },
+  gru:{ n:'草帽山', is:'Grundarfjörður', lat:64.924, lon:-23.263, st:1938 },
+  vat:{ n:'Vatnaleið', tag:'山口', lat:64.9057, lon:-22.8579, st:31948, cam:cam3('vatnaleid') },
+  sty:{ n:'斯蒂基斯霍尔米', is:'Stykkishólmur', lat:65.075, lon:-22.73, st:2050 },
+  bif:{ n:'Bifröst', lat:64.766, lon:-21.553, st:31882 },
+  hol:{ n:'Holtavörðuheiði', tag:'山口', lat:64.9904, lon:-21.0585, st:32097, cam:cam3('holtavorduheidi') },
+  sta:{ n:'Staðarskáli', tag:'休息站', lat:65.132, lon:-21.09, cam:cam3('brandagil') },
+  gau:{ n:'Gauksmýri', lat:65.3444, lon:-20.804, st:33204, cam:cam3('gauksmyri') },
+  blo:{ n:'布伦迪欧斯', is:'Blönduós', lat:65.6667, lon:-20.2383, st:33419, cam:cam3('blonduos') },
+  vsk:{ n:'Vatnsskarð', tag:'山口', lat:65.509, lon:-19.6951, st:33431, cam:cam3('vatnsskard') },
+  var:{ n:'Varmahlíð', lat:65.552, lon:-19.447, cam:cam3('varmahlid') },
+  oxn:{ n:'Öxnadalsheiði', tag:'山口', lat:65.4677, lon:-18.6988, st:33357, cam:cam3('oxnadalsheidi') },
+  aku:{ n:'阿克雷里', is:'Akureyri', lat:65.683, lon:-18.09, st:3471 },
+  vks:{ n:'Víkurskarð', tag:'山口', lat:65.814, lon:-17.9914, st:33576, cam:cam3('vikurskard'), note:'走 Vaðlaheiðargöng 隧道（收费）可以避开这个山口。' },
+  god:{ n:'众神瀑布', is:'Goðafoss', lat:65.683, lon:-17.55, st:33487, cam:cam3('fljotsheidi') },
+  myv:{ n:'米湖', is:'Mývatn', lat:65.642, lon:-16.912, st:4300, cam:cam3('myvatnsheidi') },
+  hus:{ n:'胡萨维克', is:'Húsavík', lat:66.045, lon:-17.338, st:3696 },
+  hls:{ n:'Hellisheiði', tag:'山口', lat:64.019, lon:-21.3423, st:31392, cam:cam3('hellisheidi'), note:'关闭时常可以改走 Þrengsli（39 号路）。' },
+  sel:{ n:'塞尔福斯', is:'Selfoss', lat:63.933, lon:-21.0, st:6300 },
+  slj:{ n:'塞里雅兰瀑布', is:'Seljalandsfoss', lat:63.6156, lon:-19.9886, st:36122 },
+  eyj:{ n:'Eyjafjöll', tag:'风口', lat:63.5428, lon:-19.6906, st:36132, cam:cam3('steinar'), note:'斯科加瀑布一带，山脚阵风很强。' },
+  vik:{ n:'维克', is:'Vík', lat:63.419, lon:-19.006, st:36049, cam:cam3('reynisfjall') },
+};
+const ROUTES = {"a":{"km":312,"line":[[64.1466,-21.9427],[64.1427,-21.9486],[64.136,-21.9323],[64.124,-21.8402],[64.1247,-21.7866],[64.132,-21.7645],[64.1448,-21.7525],[64.1634,-21.7163],[64.1679,-21.6835],[64.1819,-21.6793],[64.2078,-21.7127],[64.2058,-21.7544],[64.2149,-21.7811],[64.2106,-21.767],[64.2159,-21.7621],[64.2106,-21.767],[64.2235,-21.8089],[64.2436,-21.8297],[64.2771,-21.8407],[64.2883,-21.8346],[64.3132,-21.8794],[64.3146,-21.8939],[64.3084,-21.9119],[64.3407,-21.8229],[64.3558,-21.8061],[64.3773,-21.8504],[64.3934,-21.8526],[64.4021,-21.9068],[64.4152,-21.9223],[64.4281,-21.9562],[64.4717,-21.9643],[64.4951,-21.9414],[64.51,-21.9161],[64.5155,-21.8902],[64.5259,-21.8837],[64.5442,-21.9088],[64.5377,-21.921],[64.5602,-21.8972],[64.5606,-21.9259],[64.5846,-21.9816],[64.5911,-21.9868],[64.607,-22.0464],[64.6206,-22.0518],[64.6312,-22.0673],[64.6753,-22.0716],[64.6954,-22.1093],[64.7011,-22.1393],[64.7338,-22.1876],[64.7455,-22.2295],[64.7633,-22.2654],[64.8133,-22.2625],[64.8281,-22.2771],[64.8359,-22.2961],[64.8467,-22.34],[64.847,-22.4106],[64.8432,-22.4347],[64.8263,-22.4651],[64.8224,-22.4908],[64.8423,-22.5903],[64.8416,-22.6404],[64.8485,-22.6723],[64.8504,-22.7111],[64.8453,-22.7121],[64.8503,-22.7172],[64.848,-22.7467],[64.8369,-22.7765],[64.834,-22.8203],[64.8363,-22.8453],[64.8326,-22.8626],[64.8359,-22.8911],[64.8332,-22.9221],[64.8393,-22.9379],[64.8374,-22.9619],[64.8078,-23.0082],[64.8066,-23.1055],[64.8133,-23.1235],[64.8284,-23.2311],[64.8302,-23.2759],[64.8405,-23.3134],[64.8446,-23.3798],[64.8241,-23.4411],[64.8308,-23.4972],[64.8175,-23.5749],[64.7963,-23.6369],[64.7838,-23.6456],[64.7673,-23.6433],[64.7679,-23.6224],[64.7615,-23.6828],[64.742,-23.748],[64.738,-23.7776],[64.7419,-23.8032],[64.7632,-23.8636],[64.8223,-23.9642],[64.8517,-23.9115],[64.8641,-23.9074],[64.8716,-23.9187],[64.8795,-23.9594],[64.892,-23.9613],[64.9145,-23.8865],[64.9193,-23.8195],[64.9044,-23.7821],[64.9005,-23.731],[64.8921,-23.6964],[64.8907,-23.6038],[64.9055,-23.5752],[64.9194,-23.523],[64.9436,-23.4961],[64.9494,-23.4777],[64.9441,-23.3914],[64.9222,-23.2909],[64.9246,-23.2664],[64.9213,-23.2406],[64.9257,-23.2104],[64.9423,-23.1974],[64.9517,-23.1592],[64.966,-23.1331],[64.9559,-23.0403],[64.9669,-23.0143],[64.9647,-22.9736],[64.9731,-22.9347],[64.9659,-22.8979],[64.9672,-22.8746],[64.9834,-22.832],[64.988,-22.7871],[65.0001,-22.7593],[65.0344,-22.7523],[65.0465,-22.7574],[65.0518,-22.769],[65.0751,-22.73]]},"b":{"km":422,"line":[[64.9237,-23.2631],[64.9213,-23.2406],[64.9248,-23.2127],[64.9423,-23.1974],[64.9517,-23.1592],[64.9658,-23.1345],[64.9559,-23.0403],[64.9669,-23.0143],[64.9647,-22.9736],[64.9729,-22.9248],[64.9657,-22.8901],[64.9345,-22.9011],[64.9073,-22.8615],[64.8923,-22.8356],[64.8716,-22.7657],[64.8491,-22.7323],[64.8504,-22.7111],[64.8453,-22.7121],[64.8504,-22.7111],[64.8485,-22.6723],[64.8416,-22.6404],[64.8423,-22.5903],[64.8224,-22.4908],[64.8263,-22.4651],[64.8432,-22.4347],[64.847,-22.4106],[64.8467,-22.34],[64.8359,-22.2961],[64.8281,-22.2771],[64.8133,-22.2625],[64.7639,-22.2663],[64.7455,-22.2295],[64.7338,-22.1876],[64.7011,-22.1393],[64.6954,-22.1093],[64.6761,-22.0727],[64.6487,-22.0631],[64.6307,-22.0671],[64.6206,-22.0518],[64.6078,-22.0475],[64.5911,-21.9868],[64.5846,-21.9816],[64.5606,-21.9259],[64.56,-21.8978],[64.5377,-21.9168],[64.5751,-21.8832],[64.6183,-21.7905],[64.6428,-21.763],[64.667,-21.7002],[64.674,-21.6676],[64.7179,-21.6062],[64.7656,-21.5536],[64.7794,-21.5098],[64.7926,-21.4927],[64.8034,-21.4558],[64.8063,-21.4249],[64.8358,-21.3532],[64.845,-21.2915],[64.8427,-21.2569],[64.852,-21.2239],[64.8602,-21.2097],[64.9058,-21.181],[64.9118,-21.1477],[64.9384,-21.063],[64.9502,-21.0557],[64.9722,-21.0678],[64.9872,-21.0547],[65.0665,-21.1114],[65.0859,-21.0894],[65.109,-21.0978],[65.14,-21.0872],[65.1521,-21.0619],[65.1614,-21.0574],[65.1994,-21.0596],[65.2434,-21.0889],[65.2672,-21.0889],[65.2866,-21.0414],[65.2949,-21.0012],[65.3228,-20.9132],[65.3337,-20.8967],[65.3468,-20.8954],[65.3529,-20.8821],[65.3443,-20.814],[65.3446,-20.7865],[65.3535,-20.7523],[65.3522,-20.7248],[65.3616,-20.661],[65.3712,-20.645],[65.39,-20.6455],[65.411,-20.6292],[65.4268,-20.5962],[65.439,-20.5868],[65.4526,-20.5619],[65.4675,-20.5167],[65.4829,-20.439],[65.5039,-20.3883],[65.5045,-20.3708],[65.5133,-20.3381],[65.5618,-20.3401],[65.6184,-20.3022],[65.6495,-20.2919],[65.6591,-20.2798],[65.6657,-20.2581],[65.6667,-20.2389],[65.6528,-20.1827],[65.5974,-20.1034],[65.5797,-20.0414],[65.5686,-19.9796],[65.5219,-19.8608],[65.5248,-19.7987],[65.5104,-19.7551],[65.5092,-19.6939],[65.519,-19.6687],[65.5202,-19.6179],[65.5152,-19.5888],[65.5301,-19.5169],[65.5489,-19.4874],[65.5442,-19.4669],[65.5462,-19.4436],[65.5528,-19.4478],[65.5543,-19.4353],[65.5481,-19.3964],[65.5515,-19.3461],[65.5145,-19.2993],[65.4803,-19.2806],[65.4593,-19.2415],[65.4362,-19.1779],[65.4271,-19.0789],[65.4531,-18.9798],[65.462,-18.9182],[65.4619,-18.8243],[65.4686,-18.7509],[65.4673,-18.6982],[65.4725,-18.6723],[65.5282,-18.5786],[65.5521,-18.551],[65.5786,-18.543],[65.5932,-18.518],[65.6305,-18.4809],[65.6697,-18.4157],[65.6848,-18.4071],[65.7106,-18.3581],[65.7447,-18.2687],[65.7484,-18.2311],[65.744,-18.2023],[65.7025,-18.1514],[65.6831,-18.0899]]},"c":{"km":138,"line":[[65.6831,-18.0899],[65.6703,-18.0826],[65.67,-18.0484],[65.6962,-18.051],[65.7252,-17.9235],[65.7463,-17.9084],[65.747,-17.8874],[65.7209,-17.7908],[65.7145,-17.7505],[65.7152,-17.7242],[65.7061,-17.6679],[65.7019,-17.6055],[65.6855,-17.5461],[65.688,-17.5155],[65.7087,-17.4777],[65.7237,-17.465],[65.7347,-17.4374],[65.7318,-17.4168],[65.7383,-17.4077],[65.7247,-17.3751],[65.6786,-17.3426],[65.6581,-17.2848],[65.6457,-17.2635],[65.6234,-17.2461],[65.6195,-17.2209],[65.5972,-17.1952],[65.5868,-17.1506],[65.5854,-17.1342],[65.5985,-17.1193],[65.6038,-17.0979],[65.6125,-17.0853],[65.6185,-17.0272],[65.6259,-17.0249],[65.6373,-17.0013],[65.6473,-16.9984],[65.6606,-16.975],[65.6541,-16.9376],[65.6415,-16.9113],[65.6541,-16.9376],[65.6675,-16.9979],[65.7232,-17.0722],[65.7522,-17.1437],[65.7662,-17.1649],[65.8044,-17.2639],[65.8715,-17.3181],[65.8866,-17.3195],[65.9213,-17.3024],[65.9477,-17.3143],[65.9583,-17.3301],[65.9711,-17.3838],[65.9945,-17.3792],[66.045,-17.3382]]},"d":{"km":396,"line":[[65.6831,-18.0899],[65.7035,-18.1529],[65.744,-18.2023],[65.7484,-18.2311],[65.7447,-18.2687],[65.7106,-18.3581],[65.6848,-18.4071],[65.6697,-18.4157],[65.6305,-18.4809],[65.5932,-18.518],[65.5786,-18.543],[65.5521,-18.551],[65.5282,-18.5786],[65.4725,-18.6723],[65.4673,-18.6982],[65.4686,-18.7509],[65.4619,-18.8243],[65.462,-18.9182],[65.4531,-18.9798],[65.4271,-19.0789],[65.4362,-19.1779],[65.4593,-19.2415],[65.4803,-19.2806],[65.5145,-19.2993],[65.5516,-19.3466],[65.5481,-19.3964],[65.5542,-19.436],[65.5528,-19.4478],[65.5462,-19.4436],[65.5442,-19.4669],[65.5489,-19.4874],[65.5301,-19.5169],[65.5152,-19.5888],[65.5202,-19.6179],[65.519,-19.6687],[65.5092,-19.6939],[65.5104,-19.7551],[65.5248,-19.7987],[65.5219,-19.8608],[65.5686,-19.9796],[65.5797,-20.0414],[65.5974,-20.1034],[65.6539,-20.1858],[65.6672,-20.243],[65.6591,-20.2798],[65.6472,-20.2935],[65.6184,-20.3022],[65.5609,-20.3406],[65.5133,-20.3381],[65.5045,-20.3708],[65.5039,-20.3883],[65.4829,-20.439],[65.4675,-20.5167],[65.4526,-20.5619],[65.439,-20.5868],[65.4268,-20.5962],[65.411,-20.6292],[65.39,-20.6455],[65.3712,-20.645],[65.3616,-20.661],[65.3522,-20.7248],[65.3535,-20.7523],[65.3446,-20.7865],[65.3443,-20.814],[65.3529,-20.8821],[65.3468,-20.8954],[65.3337,-20.8967],[65.3228,-20.9132],[65.2949,-21.0012],[65.2866,-21.0414],[65.2672,-21.0889],[65.2434,-21.0889],[65.1994,-21.0596],[65.1614,-21.0574],[65.1521,-21.0619],[65.14,-21.0872],[65.109,-21.0978],[65.0859,-21.0894],[65.0665,-21.1114],[64.9872,-21.0547],[64.9722,-21.0678],[64.9502,-21.0557],[64.9384,-21.063],[64.9118,-21.1477],[64.9058,-21.181],[64.8602,-21.2097],[64.852,-21.2239],[64.8427,-21.2569],[64.845,-21.2915],[64.8361,-21.352],[64.8063,-21.4249],[64.8032,-21.4572],[64.7887,-21.5022],[64.7794,-21.5098],[64.7656,-21.5536],[64.7179,-21.6062],[64.6735,-21.6684],[64.667,-21.7002],[64.6432,-21.7623],[64.6188,-21.7897],[64.6079,-21.8203],[64.5968,-21.8299],[64.5694,-21.891],[64.5377,-21.921],[64.5444,-21.9101],[64.5308,-21.8864],[64.5176,-21.8877],[64.51,-21.9161],[64.4972,-21.9381],[64.4709,-21.9647],[64.4281,-21.9562],[64.4152,-21.9223],[64.4021,-21.9068],[64.3934,-21.8526],[64.3773,-21.8504],[64.3558,-21.8061],[64.3407,-21.8229],[64.3082,-21.9126],[64.3146,-21.8939],[64.3132,-21.8794],[64.2883,-21.8346],[64.2771,-21.8407],[64.243,-21.8295],[64.2237,-21.8096],[64.2106,-21.767],[64.2159,-21.7621],[64.2106,-21.767],[64.2149,-21.7821],[64.2058,-21.7544],[64.2074,-21.7117],[64.174,-21.6766],[64.165,-21.6949],[64.1633,-21.7168],[64.1449,-21.753],[64.132,-21.7652],[64.1248,-21.788],[64.1243,-21.8416],[64.1361,-21.9322],[64.1427,-21.9477],[64.1466,-21.9427]]},"e":{"km":196,"line":[[64.1466,-21.9427],[64.1427,-21.9486],[64.136,-21.9323],[64.1242,-21.842],[64.1243,-21.7863],[64.1046,-21.7747],[64.0733,-21.6376],[64.0604,-21.549],[64.058,-21.5045],[64.0192,-21.406],[64.022,-21.3022],[64.0103,-21.2433],[64.0161,-21.2291],[64.0072,-21.2173],[64.0011,-21.2253],[63.9859,-21.1612],[63.9603,-21.1161],[63.9522,-21.0213],[63.9293,-20.9932],[63.9306,-20.9797],[63.9382,-20.9794],[63.9413,-20.9438],[63.9431,-20.7821],[63.9524,-20.7191],[63.9524,-20.6926],[63.9203,-20.6508],[63.9106,-20.6004],[63.9001,-20.5866],[63.8653,-20.4445],[63.8343,-20.4026],[63.8235,-20.3609],[63.7495,-20.2329],[63.7203,-20.233],[63.6935,-20.201],[63.6705,-20.1235],[63.6435,-20.0553],[63.6186,-20.0216],[63.6134,-20.0055],[63.6183,-19.9927],[63.6134,-20.0055],[63.595,-19.9708],[63.551,-19.7766],[63.5445,-19.722],[63.5426,-19.6604],[63.5223,-19.5747],[63.5234,-19.5414],[63.5155,-19.465],[63.4826,-19.3286],[63.4724,-19.2569],[63.4518,-19.2081],[63.4317,-19.184],[63.4471,-19.1343],[63.4553,-19.0754],[63.4543,-19.0427],[63.4249,-19.0185],[63.4191,-19.0057]]}};
+const LEGS = [
+  { id:'a', n:'雷克雅未克 → 斯奈山半岛', win:6, pts:['rvk','kja','haf','bor','vgm','arn','fro','ola','gru','vat','sty'], reg:['Capital','Faxa','Brei'],
+    segs:['903020037','903030037','904690037','904000037','904010037','804020037','904260037','454040037','904270037','904280037','904350037','904360037','904370037','904290037','904300037','904310037','904330037','904320037'],
+    note:'Kjalarnes 和 Hafnarfjall 是有名的风口，阵风比别处大得多。绕半岛一圈路很长，这个季节白天只有四小时左右。' },
+  { id:'b', n:'斯奈山半岛 → 阿克雷里', win:8, pts:['gru','vat','vgm','bor','bif','hol','sta','gau','blo','vsk','var','oxn','aku'], reg:['Brei','Faxa','Northwest','Northeast'],
+    segs:['904310037','904330037','904270037','454040037','904260037','904040037','904050037','904060037','907150037','907160037','907210037','908010037','908020037','908030037','908040037','909010037','909020037','909030037','909360037'],
+    note:'全程要翻 Holtavörðuheiði、Vatnsskarð、Öxnadalsheiði 三个山口，大部分路程会在天黑中行驶。这里按经博尔加内斯走 1 号公路计算，这是冬季维护最好的路线。' },
+  { id:'f', route:'d', rev:true, n:'雷克雅未克 → 阿克雷里（直达）', win:8, pts:['rvk','kja','haf','bor','bif','hol','sta','gau','blo','vsk','var','oxn','aku'], reg:['Capital','Faxa','Northwest','Northeast'],
+    segs:['903020037','903030037','814700037','904000037','904010037','804020037','904040037','904050037','904060037','907150037','907160037','907210037','908010037','908020037','908030037','908040037','909010037','909020037','909030037','909360037'],
+    note:'备选：不绕斯奈山半岛，沿 1 号公路直接北上。要过 Kjalarnes、Hafnarfjall 两个风口和 Holtavörðuheiði、Vatnsskarð、Öxnadalsheiði 三个山口。' },
+  { id:'c', n:'阿克雷里周边（米湖、胡萨维克）', win:5, round:true, pts:['aku','vks','god','myv','hus'], reg:['Northeast'],
+    segs:['909350037','909000037','909050037','909060037','910010037','910020037','910030037','910070037','910050037','910100037','910120037','910110037'],
+    note:'米湖到胡萨维克的 87 号路（Hólasandur）很空旷，吹雪时容易看不见路，可以改走 845 和 85 号路。' },
+  { id:'d', n:'阿克雷里 → 雷克雅未克', win:8, pts:['aku','oxn','var','vsk','blo','gau','sta','hol','bif','bor','haf','kja','rvk'], reg:['Northeast','Northwest','Faxa','Capital'],
+    segs:['909360037','909030037','909020037','909010037','908040037','908030037','908020037','908010037','907210037','907160037','907150037','904060037','904050037','904040037','804020037','904010037','904000037','814700037','903030037','903020037'],
+    note:'和北上是同一条路：三个山口，加上 Hafnarfjall、Kjalarnes 两个风口。' },
+  { id:'e', n:'雷克雅未克 → 维克（南岸）', win:4, pts:['rvk','hls','sel','slj','eyj','vik'], reg:['Capital','South Iceland'],
+    segs:['903010037','253020037','252090037','902030037','902040037','901130037','901230037','901220037','901210037','901050037','901040037'],
+    note:'Hellisheiði 山口冬天常因风雪临时关闭。Eyjafjöll 山脚和维克西边的 Reynisfjall 阵风很强。' },
+];
+const PLAN = { '2026-12-30':'a', '2026-12-31':'b', '2027-01-01':'c', '2027-01-02':'c', '2027-01-03':'d', '2027-01-04':'e' };
+const AREA = [['Capital','首都地区'],['South Iceland','南部'],['Faxa','法赫萨湾（博尔加内斯一带）'],['Brei','布雷扎湾（斯奈山半岛）'],['Westfjords','西峡湾'],['Northwest','西北部'],['Northeast','东北部（阿克雷里、米湖）'],['East Iceland','东部'],['Eastfjords','东峡湾'],['Southeast','东南部'],['highlands','中央高地']];
+const LV = [ { k:'l0', label:'正常', icon:'●', go:'条件正常' }, { k:'l1', label:'注意', icon:'▲', go:'可以走，多留神' }, { k:'l2', label:'危险', icon:'◆', go:'不建议上路' }, { k:'l3', label:'极危险', icon:'■', go:'不要上路' } ];
+const RC = { GREIDFAERT:[0,'畅通'], HALKUBLETTIR:[1,'局部结冰'], HALKA:[1,'路滑'], FLUGHALT:[2,'极滑'], SNJOTHEKJA:[1,'积雪'], KRAP:[1,'雪泥'], THAEFINGUR:[2,'行车困难'], THUNGFAERT:[2,'通行困难'], OFAERT_VEDUR:[3,'无法通行'], OFAERT_ANNAD:[3,'无法通行'], OFAERT:[3,'无法通行'], LOKAD:[3,'封闭'], OTHEKKT:[null,'无信息'], EKKI_I_THJONUSTU:[null,'冬季不维护'] };
+const RX = { ELJAGANGUR:'阵雪', SKAFRENNINGUR:'吹雪', THOKA:'雾', ALLUR_AKSTUR_BANN:'禁止通行', OVEDUR:'暴风', STORHRID:'暴风雪', SNJOKOMA:'降雪', MOKSTUR:'正在除雪' };
+const RXL = { ELJAGANGUR:1, SNJOKOMA:1, THOKA:1, SKAFRENNINGUR:2, OVEDUR:2, STORHRID:3, ALLUR_AKSTUR_BANN:3 };   // 附加状态把等级至少抬到这一级
+
+/* ---------- 小工具 ---------- */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const pad = n => String(n).padStart(2,'0');
+const hm = t => { const d = new Date(t); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+const md = t => { const d = new Date(t); return (d.getUTCMonth()+1) + '/' + d.getUTCDate(); };
+const ymd = t => { const d = new Date(t); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth()+1) + '-' + pad(d.getUTCDate()); };
+const WD = ['周日','周一','周二','周三','周四','周五','周六'];
+const num = (v,d=0) => v == null || isNaN(v) ? '—' : (v < 0 && +v.toFixed(d) !== 0 ? '−' : '') + Math.abs(v).toFixed(d);
+const hh = x => pad(((Math.round(x) % 24) + 24) % 24) + ':00';
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  if (props) for (const [k,v] of Object.entries(props)){
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()){ if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+function fill(el, ...kids){ el.replaceChildren(...kids.flat().filter(Boolean)); }
+const lvEl = (L, text) => { const v = L == null ? { k:'ln', icon:'○', label:'无数据' } : LV[L]; return h('span', { class:'lv ' + v.k }, h('i', { 'aria-hidden':'true', text:v.icon }), text === undefined ? v.label : text); };
+const ptName = id => PTS[id].n + (PTS[id].tag ? ' ' + PTS[id].tag : '');
+const R = Math.PI/180;
+function dist(a, b, c, d){ const p1 = a*R, p2 = c*R, x = Math.sin((p2-p1)/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin((d-b)*R/2)**2; return 12742*Math.asin(Math.sqrt(x)); }
+const DIR8 = ['北','东北','东','东南','南','西南','西','西北'];
+const dirZh = deg => deg == null ? '' : DIR8[Math.round(deg/45) % 8] + '风';
+const DIR16 = { N:'北', NNE:'东北偏北', NE:'东北', ENE:'东北偏东', E:'东', ESE:'东南偏东', SE:'东南', SSE:'东南偏南', S:'南', SSW:'西南偏南', SW:'西南', WSW:'西南偏西', W:'西', WNW:'西北偏西', NW:'西北', NNW:'西北偏北' };
+const dirTxt = d => !d ? '' : /calm/i.test(d) ? '静风' : (DIR16[d] ? DIR16[d] + '风' : d);
+
+/* ---------- 太阳高度（低精度，够判断天亮天黑） ---------- */
+const E = R*23.4397;
+function sunAlt(t, lat, lon){
+  const d = t/DAY - 10957.5, M = R*(357.5291+0.98560028*d), l = M + R*(1.9148*Math.sin(M)+0.02*Math.sin(2*M)+0.0003*Math.sin(3*M)) + R*102.9372 + Math.PI;
+  const ra = Math.atan2(Math.sin(l)*Math.cos(E), Math.cos(l)), dec = Math.asin(Math.sin(E)*Math.sin(l)), H = R*(280.16+360.9856235*d) + R*lon - ra;
+  return Math.asin(Math.sin(R*lat)*Math.sin(dec)+Math.cos(R*lat)*Math.cos(dec)*Math.cos(H))/R;
+}
+function sunCross(d0, lat, lon, thr){ let up = null, down = null, prev = sunAlt(d0, lat, lon) > thr; for (let m = 5; m <= 1440; m += 5){ const cur = sunAlt(d0 + m*6e4, lat, lon) > thr; if (cur && !prev && up == null) up = d0 + m*6e4; if (!cur && prev) down = d0 + m*6e4; prev = cur; } return [up, down]; }
+
+/* ---------- 路线预处理：每个监控点在这段路上的进度 ---------- */
+for (const lg of LEGS){
+  const r0 = ROUTES[lg.route || lg.id], r = lg.rev ? { km:r0.km, line:r0.line.slice().reverse() } : r0; lg.km = r.km; lg.line = r.line;
+  const cum = [0]; for (let i = 1; i < r.line.length; i++) cum[i] = cum[i-1] + dist(r.line[i-1][0], r.line[i-1][1], r.line[i][0], r.line[i][1]);
+  lg.frac = {};
+  for (const id of lg.pts){ const p = PTS[id]; let bi = 0, bd = 1e9; r.line.forEach((q,i) => { const d = dist(p.lat, p.lon, q[0], q[1]); if (d < bd){ bd = d; bi = i; } }); lg.frac[id] = cum[bi]/cum[cum.length-1]; }
+  lg.frac[lg.pts[0]] = 0;
+}
+const PIDS = Object.keys(PTS), STS = [...new Set(PIDS.map(id => PTS[id].st).filter(Boolean))];
+
+/* ---------- 数据源 ---------- */
+const HV = 'temperature_2m,precipitation,rain,snowfall,snow_depth,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility';
+const omUrl = (lats, lons, days) => 'https://api.open-meteo.com/v1/forecast?latitude=' + lats + '&longitude=' + lons + '&hourly=' + HV + '&timezone=GMT&past_days=1&forecast_days=' + days + '&wind_speed_unit=ms';
+const omPick = q => ({ t0:Date.parse(q.time[0] + ':00Z'), temp:q.temperature_2m, precip:q.precipitation, rain:q.rain, snow:q.snowfall, depth:q.snow_depth, code:q.weather_code, wind:q.wind_speed_10m, gust:q.wind_gusts_10m, dir:q.wind_direction_10m, vis:q.visibility });
+const XW = 'https://xmlweather.vedur.is/?op_w=xml&lang=en&view=xml&';
+const SOURCES = {
+  weather:{ label:'沿途天气预报', url:omUrl(PIDS.map(id => PTS[id].lat).join(','), PIDS.map(id => PTS[id].lon).join(','), DAYS),
+    pick(r){ const out = {}; (Array.isArray(r) ? r : [r]).forEach((x,i) => { if (PIDS[i] && x.hourly) out[PIDS[i]] = omPick(x.hourly); }); if (!Object.keys(out).length) throw new Error('empty'); return out; } },
+  obs:{ label:'气象站实测', text:true, url:XW + 'type=obs&time=1h&params=F;FX;FG;D;T;RTE&ids=' + STS.join(';'),
+    pick(x){ const doc = new DOMParser().parseFromString(x, 'text/xml'), out = {};
+      doc.querySelectorAll('station').forEach(s => { const g = k => { const e = s.querySelector(k), v = e ? e.textContent.trim() : ''; return v === '' ? null : v; }, n = k => { const v = g(k); return v == null || isNaN(+v) ? null : +v; }, tm = g('time');
+        out[s.getAttribute('id')] = { name:g('name'), t:tm ? Date.parse(tm.replace(' ','T') + 'Z') : null, f:n('F'), fx:n('FX'), fg:n('FG'), d:g('D'), temp:n('T'), rte:n('RTE') }; });
+      if (!Object.keys(out).length) throw new Error('empty'); return out; } },
+  txt:{ label:'气象局文字预报', text:true, url:XW + 'type=txt&ids=7;27',
+    pick(x){ const doc = new DOMParser().parseFromString(x, 'text/xml'), out = [];
+      doc.querySelectorAll('text').forEach(s => { const g = k => { const e = s.querySelector(k); return e ? e.textContent.trim() : ''; }, c = s.querySelector('content'); let body = '';
+        if (c) c.childNodes.forEach(nd => { body += nd.nodeType === 1 && /^br$/i.test(nd.nodeName) ? '\n' : nd.textContent; });
+        out.push({ id:s.getAttribute('id'), title:g('title'), made:g('creation'), body:body.replace(/\n{3,}/g, '\n\n').trim() }); });
+      return out; } },
+  road:{ label:'公路局路况和预警', urls:ROAD_URLS, pick(r){ if (!r || (!r.road && !r.alerts)) throw new Error('empty'); return r; } },
+};
+
+/* ---------- 状态与缓存 ---------- */
+const D = {}, M = {}, S = { leg:'a', day:0, cell:null, cams:{} };
+let G = null;                                    // 我的位置 {lat, lon, acc, t, err}
+const CKEY = 'road-iceland-v1';
+let geoOn = false;
+try { const c = JSON.parse(localStorage.getItem(CKEY) || 'null'); if (c){ Object.assign(D, c.D || {}); Object.assign(M, c.M || {}); geoOn = !!c.geoOn; } } catch(e){}
+let saveT = 0;
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(CKEY, JSON.stringify({ D, M, geoOn })); } catch(e){} }, 400); }
+
+async function grab(url, text){
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+  try { const r = await fetch(url, { signal:ctl.signal, cache:'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return text ? await r.text() : await r.json(); }
+  catch(e){ throw new Error(e.name === 'AbortError' ? '超时' : (e.message || '失败')); } finally { clearTimeout(to); }
+}
+async function load(key){
+  const src = SOURCES[key]; let err = null;
+  for (const url of src.urls || [src.url]){ try { D[key] = src.pick(await grab(url, src.text)); M[key] = { at:Date.now() }; err = null; break; } catch(e){ err = e; } }
+  if (err) M[key] = { at:M[key] && M[key].at || 0, err:err.message };
+  save(); schedule();
+}
+async function loadMine(){
+  if (!G || G.lat == null) return;
+  try { const r = await grab(omUrl(G.lat.toFixed(2), G.lon.toFixed(2), 2)); D.mine = { at:Date.now(), w:omPick((Array.isArray(r) ? r[0] : r).hourly) }; } catch(e){ D.mineErr = e.message; }
+  schedule();
+}
+let busy = false, lastRefresh = 0, raf = 0;
+async function refresh(){
+  if (busy) return; busy = true;
+  const b = $('#refresh'); b.disabled = true; b.classList.add('busy'); b.textContent = '更新中…';
+  await Promise.allSettled([...Object.keys(SOURCES).map(load), loadMine()]);
+  busy = false; b.disabled = false; b.classList.remove('busy'); b.textContent = '刷新'; lastRefresh = Date.now(); schedule();
+}
+function schedule(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
+
+/* ---------- 风险计算 ---------- */
+const PRI = { '吹':6, '风':5, '雪':4, '冰':3, '雾':2, '雨':1 };
+function hazardOf(W, i){
+  if (!W || i < 0 || i >= W.temp.length || W.temp[i] == null) return null;
+  const g = W.gust[i] || 0, w = W.wind[i] || 0, s = W.snow[i] || 0, r = W.rain[i] || 0, p = W.precip[i] || 0, t = W.temp[i], v = W.vis[i], c = W.code[i], it = [];
+  const add = (L, ch, txt) => { if (L > 0) it.push({ L, c:ch, txt }); };
+  add(g >= 30 || w >= 24 ? 3 : g >= 23 || w >= 18 ? 2 : g >= 15 || w >= 11 ? 1 : 0, '风', '阵风 ' + num(g) + ' m/s，平均 ' + num(w) + ' m/s');
+  add(s >= 4 ? 3 : s >= 1.5 ? 2 : s >= 0.3 ? 1 : 0, '雪', '降雪 ' + num(s,1) + ' cm/小时');
+  let fresh = 0; for (let k = Math.max(0, i-24); k <= i; k++) fresh += W.snow[k] || 0;
+  add((s >= 0.1 || fresh >= 1) && t <= 0.5 ? (w >= 18 ? 3 : w >= 13 ? 2 : w >= 9 ? 1 : 0) : 0, '吹', '吹雪：有新雪，平均风 ' + num(w) + ' m/s，能见度会很差');
+  const frz = c === 56 || c === 57 || c === 66 || c === 67;
+  const icy = r >= 0.2 && t <= -0.5;
+  add(frz ? (c === 67 ? 3 : 2) : icy ? 2 : p >= 0.1 && t > -2 && t <= 2 ? 1 : 0, '冰', frz ? '冻雨，路面极滑' : icy ? num(t,1) + '°C 还在下雨，落在冻路面上极滑' : '气温 ' + num(t) + '°C 有降水，路面湿滑、可能结冰');
+  add(v != null && v < 200 ? 2 : v != null && v < 1000 ? 1 : 0, '雾', '能见度约 ' + Math.max(50, Math.round((v||0)/50)*50) + ' 米');
+  add(r >= 4 ? 1 : 0, '雨', '降雨 ' + num(r,1) + ' mm/小时');
+  it.sort((a,b) => b.L - a.L || PRI[b.c] - PRI[a.c]);
+  return { L:it.length ? it[0].L : 0, it, g, w, s, r, t, v, dir:W.dir[i], depth:W.depth[i] };
+}
+const hz = (id, t) => { const W = D.weather && D.weather[id]; return W ? hazardOf(W, Math.round((t - W.t0)/HOUR)) : null; };
+const liveLv = o => !o || o.fg == null ? null : o.fg >= 30 || o.f >= 24 ? 3 : o.fg >= 23 || o.f >= 18 ? 2 : o.fg >= 15 || o.f >= 11 ? 1 : 0;
+function dayStart(n){ const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + n*DAY; }
+const dayLabel = n => (n === 0 ? '今天 ' : n === 1 ? '明天 ' : '') + md(dayStart(n)) + ' ' + WD[new Date(dayStart(n)).getUTCDay()];
+function evalStart(lg, d0, s){
+  let L = -1, worst = null; const path = {};
+  for (const id of lg.pts){ const eta = s + lg.frac[id]*lg.win; path[id] = Math.round(eta);
+    for (let k = Math.floor(eta-1); k <= Math.ceil(eta+1); k++){ const z = hz(id, d0 + k*HOUR); if (z && z.L > L){ L = z.L; worst = { id, t:d0 + k*HOUR, z }; } } }
+  return worst ? { s, L, worst, path } : null;
+}
+function evalDay(lg, n){
+  const d0 = dayStart(n), mid = PTS[lg.pts[Math.floor(lg.pts.length/2)]], now = Date.now(); let best = null;
+  for (let s = H0; s <= Math.max(H0, 21 - lg.win); s++){
+    if (d0 + (s+1)*HOUR < now && n === 0) continue;                       // 今天已经过去的出发时间
+    const r = evalStart(lg, d0, s); if (!r) continue;
+    r.light = 0; for (let k = s; k < s + lg.win; k++) if (sunAlt(d0 + (k+0.5)*HOUR, mid.lat, mid.lon) > -6) r.light++;
+    if (!best || r.L < best.L || r.L === best.L && (r.light > best.light || r.light === best.light && Math.abs(s-9) < Math.abs(best.s-9))) best = r;
+  }
+  return best;
+}
+let EV = {};
+const curLeg = () => LEGS.find(l => l.id === S.leg);
+function segState(id){ const x = D.road && D.road.road && D.road.road[id]; if (!x) return null; const rc = RC[x[1]] || [1, x[3] || x[1]]; let L = rc[0], txt = rc[1]; if (x[2] && x[2] !== 'OTHEKKT'){ txt += ' · ' + (RX[x[2]] || (x[3] && x[3].indexOf('/') >= 0 ? x[3].split('/').pop().trim() : x[2])); const up = RXL[x[2]]; if (up) L = Math.max(L == null ? 0 : L, up); } return { name:x[0], L, txt, en:x[3], t:x[4] ? Date.parse(x[4]) : null }; }
+const areaZh = a => { const m = AREA.find(x => a.indexOf(x[0]) >= 0); return m ? m[1] : a; };
+const alertLv = a => /red/i.test(a.level) ? 3 : /orange/i.test(a.level) ? 2 : 1;
+function activeAlerts(){ const now = Date.now(); return ((D.road && D.road.alerts) || []).filter(a => !a.expires || Date.parse(a.expires) > now).sort((a,b) => Date.parse(a.onset||0) - Date.parse(b.onset||0)); }
+const onLeg = (a, lg) => a.areas.some(x => lg.reg.some(k => x.indexOf(k) >= 0));
+
+/* ---------- 渲染 ---------- */
+function render(){
+  EV = {}; for (const lg of LEGS){ EV[lg.id] = []; for (let n = 0; n < DAYS; n++) EV[lg.id].push(evalDay(lg, n)); }
+  renderStatus(); renderControls(); renderHero(); renderGeo(); renderMap(); renderGrid(); renderLive(); renderPlan(); renderAlerts(); renderOutlook();
+}
+function renderStatus(){
+  const keys = Object.keys(SOURCES), last = Math.max(0, ...keys.map(k => M[k] && M[k].at || 0)), fails = keys.filter(k => M[k] && M[k].err && k !== 'road');
+  $('#updated').textContent = last ? '数据更新于 ' + md(last) + ' ' + hm(last) : (busy ? '正在获取数据…' : '还没有拿到数据');
+  const st = $('#stale'), old = M.weather && M.weather.at && Date.now() - M.weather.at > 60*6e4;
+  if (fails.length || old){ st.className = 'badge warn'; st.textContent = fails.length === keys.length - 1 ? '连不上数据源，显示的是上次的缓存' : old ? '预报已超过 1 小时没更新' : '部分数据没更新'; st.title = fails.map(k => SOURCES[k].label + '：' + M[k].err).join('；'); }
+  else { st.className = ''; st.textContent = ''; st.removeAttribute('title'); }
+  $('#sources').textContent = fails.length ? ' 这次没更新成功的：' + fails.map(k => SOURCES[k].label).join('、') + '。' : '';
+}
+function renderControls(){
+  const sel = $('#leg');
+  if (!sel.options.length){ for (const lg of LEGS) sel.append(h('option', { value:lg.id, text:lg.n })); sel.addEventListener('change', () => { S.leg = sel.value; S.cell = null; mapFit = true; render(); }); }
+  sel.value = S.leg;
+  fill($('#days'), Array.from({ length:DAYS }, (_,n) => h('button', { type:'button', 'aria-pressed':String(S.day === n), text:dayLabel(n), onclick(){ S.day = n; S.cell = null; render(); } })));
+}
+function dayStats(lg, d0){
+  const o = { gust:null, snow:null, cold:null };
+  for (const id of lg.pts) for (let k = H0; k <= H1; k++){ const z = hz(id, d0 + k*HOUR); if (!z) continue; const t = d0 + k*HOUR;
+    if (!o.gust || z.g > o.gust.v) o.gust = { v:z.g, id, t }; if (!o.snow || z.s > o.snow.v) o.snow = { v:z.s, id, t }; if (!o.cold || z.t < o.cold.v) o.cold = { v:z.t, id, t }; }
+  return o;
+}
+function renderHero(){
+  const lg = curLeg(), d0 = dayStart(S.day), b = EV[lg.id][S.day], el = $('#hero'), dest = PTS[lg.pts[lg.pts.length-1]];
+  const where = h('div', { class:'where', text:dayLabel(S.day) + ' · ' + lg.n + '（' + (lg.round ? '单程 ' : '') + lg.km + ' 公里，冬季按 ' + lg.win + ' 小时' + (lg.round ? '往返' : '') + '算）' });
+  if (!b){ fill(el, h('div', null, where, h('p', { text:busy ? '正在获取沿途预报…' : D.weather ? '这一天今天已经没有合适的出发时间，或者超出了预报范围。' : '沿途预报没有拿到，点右上角“刷新”再试一次。' }))); return; }
+  const bad = lg.segs.map(segState).filter(x => x && x.L >= 2), offL = bad.length ? Math.max(...bad.map(x => x.L)) : 0;
+  let mx = null; if (S.day === 0 && D.obs) for (const id of lg.pts){ const o = D.obs[PTS[id].st]; if (o && o.fg != null && Date.now() - o.t < 3*HOUR && (!mx || o.fg > mx.o.fg)) mx = { id, o }; }
+  const nowL = S.day === 0 ? Math.max(offL, mx ? liveLv(mx.o) : 0) : 0, vL = Math.max(b.L, nowL), up = vL > b.L;
+  const v = LV[vL], left = h('div', { class:v.k }, where,
+    h('div', { class:'verdict' }, h('span', { class:'mark', 'aria-hidden':'true', text:v.icon }), h('span', { class:'big', text:v.go })),
+    up ? h('p', { text:(offL >= vL ? '公路局现在标注的路况' : '沿途实测的阵风') + '比预报更差，以现在的实况为准。等公路局把下面这些路段的状态改好再考虑出发。' }) : null,
+    h('p', null, b.L <= 1 ? [up ? '只看预报的话，' : '建议 ', h('b', { text:hh(b.s) }), ' 出发' + (up ? '相对最好' : '') + '，' + hh(b.s + lg.win) + ' 前后' + (lg.round ? '回到' : '到') + '。'] : ['这一天没有稳妥的出发时间，相对最好的是 ', h('b', { text:hh(b.s) }), ' 出发。']),
+    h('p', { text:b.L > 0 ? '最需要注意：' + ptName(b.worst.id) + ' ' + hm(b.worst.t) + ' 前后，' + b.worst.z.it[0].txt + '。' : '按这个时间走，沿途预报没有明显的风雪。' }));
+  if (b.L >= 2){ let alt = null; EV[lg.id].forEach((x,n) => { if (x && n !== S.day && x.L < b.L && (!alt || x.L < alt.x.L)) alt = { x, n }; }); if (alt) left.append(h('p', { class:'sub' }, '这段路 ', h('b', { text:dayLabel(alt.n) }), ' 条件更好（' + LV[alt.x.L].label + '，' + hh(alt.x.s) + ' 出发）。')); }
+  const [rise, set] = sunCross(d0, dest.lat, dest.lon, -0.83), [dawn, dusk] = sunCross(d0, dest.lat, dest.lon, -6);
+  left.append(h('p', { class:'sub', text:dawn && dusk ? '天光 ' + hm(dawn) + '–' + hm(dusk) + (rise && set ? '（日出 ' + hm(rise) + '，日落 ' + hm(set) + '）' : '（太阳不升出地平线）') + '，按' + dest.n + '算。' + (lg.win > (dusk-dawn)/HOUR ? '路程比天光长，有一部分要摸黑开。' : '') : '这一天没有天光。' }));
+  // 公路局现在的封闭和困难路段、气象局预警
+  if (bad.length){ const L = offL; left.append(h('div', { class:'notice l' + L }, h('b', { text:'公路局现在：' }), bad.map(x => x.name + ' ' + x.txt).join('；') + '。')); }
+  const al = activeAlerts().filter(a => onLeg(a, lg) && Date.parse(a.onset||0) < d0 + DAY && (!a.expires || Date.parse(a.expires) > d0));
+  if (al.length){ const L = Math.max(...al.map(alertLv)); left.append(h('div', { class:'notice l' + L }, h('b', { text:'气象局预警：' }), al.map(a => areaZh(a.areas[0] || '') + '，' + md(Date.parse(a.onset)) + ' ' + hm(Date.parse(a.onset)) + ' 至 ' + md(Date.parse(a.expires)) + ' ' + hm(Date.parse(a.expires)) + '，' + a.headline).join('；') + '。')); }
+  if (mx && mx.o.fg >= 15){ left.append(h('div', { class:'notice l' + liveLv(mx.o) }, h('b', { text:'实测：' }), ptName(mx.id) + ' 阵风 ' + num(mx.o.fg) + ' m/s（' + hm(mx.o.t) + '）。')); }
+  const st = dayStats(lg, d0), fact = (k, x, val, unit) => h('div', { class:'fact' }, h('div', { class:'k', text:k }), h('div', { class:'v' }, x ? val : (k === '最强降雪' && st.snow ? '无' : '—'), x && unit ? h('small', { text:' ' + unit }) : null), h('div', { class:'w', text:x ? PTS[x.id].n + ' ' + hm(x.t) : (k === '最强降雪' && st.snow ? '沿途预报不下雪' : '') }));
+  fill(el, left, h('div', { class:'facts' }, h('div', { class:'muted', text:'这一天 ' + hh(H0) + '–' + hh(H1) + ' 沿途的极值' }),
+    h('div', { class:'factrow' }, fact('最大阵风', st.gust, st.gust && num(st.gust.v), 'm/s'), st.snow && st.snow.v < 0.05 ? fact('最强降雪', null) : fact('最强降雪', st.snow, st.snow && num(st.snow.v,1), 'cm/时'), fact('最低气温', st.cold, st.cold && num(st.cold.v), '°C')),
+    h('p', { class:'sub', text:lg.note })));
+}
+
+/* ---------- 我的位置 ---------- */
+function locate(){
+  if (!navigator.geolocation){ G = { err:'这个浏览器不支持定位。' }; renderGeo(); return; }
+  G = Object.assign(G || {}, { busy:true }); renderGeo();
+  navigator.geolocation.getCurrentPosition(p => { G = { lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy, t:Date.now() }; geoOn = true; save(); mapFit = true; render(); loadMine(); },
+    e => { G = { err:e.code === 1 ? '没有拿到定位权限。请在浏览器设置里允许这个网页使用位置。' : e.code === 3 ? '定位超时，到信号好一点的地方再试。' : '暂时定位不到：' + (location.protocol === 'file:' ? '直接打开文件时浏览器不提供定位，请用网页地址打开。' : '请确认手机的定位服务已打开。') }; renderGeo(); },
+    { enableHighAccuracy:true, timeout:20000, maximumAge:60000 });
+}
+function renderGeo(){
+  const el = $('#geo'), out = [];
+  if (G && G.lat != null){
+    let near = null; for (const id of PIDS){ const d = dist(G.lat, G.lon, PTS[id].lat, PTS[id].lon); if (!near || d < near.d) near = { id, d }; }
+    const txt = G.lat.toFixed(5) + ', ' + G.lon.toFixed(5), copy = h('button', { class:'btn', type:'button', text:'复制坐标', onclick(){ const done = () => { copy.textContent = '已复制'; setTimeout(() => { copy.textContent = '复制坐标'; }, 1500); }; try { navigator.clipboard.writeText(txt).then(done, () => { copy.textContent = '复制失败，请手动抄写'; }); } catch(e){ copy.textContent = '复制失败，请手动抄写'; } } });
+    out.push(h('div', { class:'muted', text:'北纬 / 西经（十进制度），报给 112 时照着念' }), h('div', { class:'coord', text:'N ' + G.lat.toFixed(5) + '°  W ' + Math.abs(G.lon).toFixed(5) + '°' }),
+      h('div', { class:'sub', text:'精度约 ' + Math.round(G.acc) + ' 米 · ' + hm(G.t) + ' 定位 · 离' + ptName(near.id) + (near.d < 1 ? '不到 1' : '约 ' + Math.round(near.d)) + ' 公里' }),
+      h('div', { class:'row' }, copy, h('button', { class:'btn', type:'button', text:G.busy ? '定位中…' : '重新定位', disabled:G.busy, onclick:locate })));
+    const W = D.mine && D.mine.w;
+    if (W){ const i0 = Math.round((Date.now() - W.t0)/HOUR), z = hazardOf(W, i0);
+      if (z){ out.push(h('h3', { style:'margin-top:14px', text:'我这里的天气' }), h('div', null, lvEl(z.L), '　阵风 ' + num(z.g) + ' m/s ' + dirZh(z.dir) + ' · ' + num(z.t) + '°C' + (z.s > 0 ? ' · 降雪 ' + num(z.s,1) + ' cm/时' : '')), z.it.length ? h('div', { class:'sub', text:z.it.map(x => x.txt).join('；') + '。' }) : null);
+        const cells = []; for (let k = 0; k < 8; k++){ const y = hazardOf(W, i0 + k); if (!y) break; cells.push(h('span', { class:'m' + y.L, title:y.it.map(x => x.txt).join('；') }, pad(new Date(W.t0 + (i0+k)*HOUR).getUTCHours()), h('br'), y.it.length ? y.it[0].c : '·')); }
+        out.push(h('div', { class:'strip', role:'img', 'aria-label':'未来 8 小时我这里的风险' }, cells), h('div', { class:'muted', text:'未来 8 小时。查询时只把约 1 公里精度的坐标发给天气服务。' })); }
+    } else if (D.mineErr) out.push(h('p', { class:'sub', text:'你这里的天气没有拿到：' + D.mineErr }));
+  } else {
+    out.push(h('p', { text:'点一下按钮，显示你现在的坐标、离最近监控点的距离，以及你所在位置的风雪。' }),
+      h('div', { class:'row' }, h('button', { class:'btn main', type:'button', text:G && G.busy ? '定位中…' : '显示我的位置', disabled:G && G.busy, onclick:locate })),
+      G && G.err ? h('p', { class:'sub', style:'color:var(--l1)', text:G.err }) : null,
+      h('p', { class:'muted', text:'坐标只留在你的手机上。查你那里的天气时，会把约 1 公里精度的坐标发给 Open-Meteo。' }));
+  }
+  fill(el, out);
+}
+let map = null, mapLayers = null, mapFit = true;
+function renderMap(){
+  const box = $('#map');
+  if (!window.L){ if (!box.dataset.off){ box.dataset.off = '1'; box.style.height = 'auto'; fill(box, h('p', { class:'sub', style:'padding:12px', text:'地图没有加载出来（需要联网），不影响其他内容。' })); } return; }
+  if (!map){
+    map = L.map(box, { zoomControl:true, attributionControl:true, scrollWheelZoom:false }).setView([64.9, -19.5], 6);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:13, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者' }).addTo(map);
+    mapLayers = L.layerGroup().addTo(map);
+  }
+  mapLayers.clearLayers();
+  const lg = curLeg(), b = EV[lg.id][S.day], d0 = dayStart(S.day), css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+  for (const o of LEGS) if (o.id !== lg.id) L.polyline(o.line, { color:'#5b6b8a', weight:2, opacity:.55, interactive:false }).addTo(mapLayers);
+  L.polyline(lg.line, { color:'#e9eef7', weight:3, opacity:.95, interactive:false }).addTo(mapLayers);
+  for (const id of lg.pts){ const p = PTS[id], z = b ? hz(id, d0 + b.path[id]*HOUR) : null, col = z ? css('--l' + z.L) : '#6f7d97', o = D.obs && D.obs[p.st];
+    const pop = h('div', null, h('b', { text:ptName(id) }), p.is ? ' ' + p.is : '', h('br'), z ? [lvEl(z.L), ' ' + (b ? hh(b.path[id]) + ' 前后' : ''), z.it.length ? h('div', { text:z.it[0].txt }) : null] : '没有预报', o && o.fg != null ? h('div', { text:'实测阵风 ' + num(o.fg) + ' m/s（' + hm(o.t) + '）' }) : null);
+    L.circleMarker([p.lat, p.lon], { radius:7, color:'#0b1220', weight:2, fillColor:col, fillOpacity:1 }).bindPopup(pop).addTo(mapLayers); }
+  if (G && G.lat != null){ L.circle([G.lat, G.lon], { radius:Math.min(G.acc || 0, 5000), color:css('--me'), weight:1, fillOpacity:.12, interactive:false }).addTo(mapLayers);
+    L.circleMarker([G.lat, G.lon], { radius:8, color:'#fff', weight:3, fillColor:css('--me'), fillOpacity:1 }).bindPopup('我的位置').addTo(mapLayers); }
+  if (mapFit){ mapFit = false; const bb = L.latLngBounds(lg.line); if (G && G.lat != null) bb.extend([G.lat, G.lon]); map.invalidateSize(); map.fitBounds(bb, { padding:[18,18] }); }
+}
+
+/* ---------- 沿途逐小时 ---------- */
+let gridKey = '';
+function renderGrid(){
+  const lg = curLeg(), d0 = dayStart(S.day), b = EV[lg.id][S.day], el = $('#grid'), now = Date.now(), n = H1 - H0 + 1, mid = PTS[lg.pts[Math.floor(lg.pts.length/2)]];
+  $('#grid-sub').textContent = dayLabel(S.day) + ' · ' + lg.n;
+  if (!D.weather){ fill(el, h('p', { class:'sub', text:busy ? '正在获取沿途预报…' : '沿途预报没有拿到。' })); return; }
+  const grid = h('div', { class:'hgrid', style:'--n:' + n });
+  grid.append(h('div', { class:'hl', style:'grid-row:1; min-height:0' }, h('small', { text:'天色' })), h('div', { class:'hl', style:'grid-row:2; min-height:0' }, h('small', { text:'时间' })));
+  for (let k = H0; k <= H1; k++){ grid.append(h('div', { class:'sk', style:'grid-row:1; grid-column:' + (k-H0+2) + '; --d:' + Math.round(clamp(-sunAlt(d0 + (k+0.5)*HOUR, mid.lat, mid.lon)/8, 0, 1)*100) }), h('div', { class:'hh', style:'grid-row:2; grid-column:' + (k-H0+2), text:pad(k) })); }
+  let def = null;
+  lg.pts.forEach((id, ri) => { const p = PTS[id];
+    grid.append(h('div', { class:'hl', style:'grid-row:' + (ri+3) }, p.n, h('small', { text:p.tag || p.is || '' })));
+    for (let k = H0; k <= H1; k++){ const t = d0 + k*HOUR, z = hz(id, t), eta = b && b.path[id] === k, key = id + ':' + k;
+      if (eta && b.worst.id === id && !def) def = key;
+      grid.append(h('button', { type:'button', class:'cell m' + (z ? z.L : 'n') + (eta ? ' eta' : '') + (t + HOUR <= now ? ' past' : ''), 'data-k':key, style:'grid-row:' + (ri+3) + '; grid-column:' + (k-H0+2),
+        'aria-label':ptName(id) + ' ' + pad(k) + ' 点，' + (z ? LV[z.L].label + (z.it.length ? '，' + z.it[0].txt : '') : '无数据'), text:z ? (z.it.length ? z.it[0].c : '') : '–', onclick(){ S.cell = key; renderGrid(); } })); }
+  });
+  if (b && !def) def = b.worst.id + ':' + clamp(new Date(b.worst.t).getUTCHours(), H0, H1);
+  const sk = S.cell || def || lg.pts[0] + ':' + H0, se = grid.querySelector('[data-k="' + sk + '"]'); if (se) se.classList.add('sel');
+  const [sid, shr] = sk.split(':'), st = d0 + (+shr)*HOUR, z = hz(sid, st), p = PTS[sid];
+  const ro = h('div', { class:'readout', 'aria-live':'polite' }, h('div', { class:'rh' }, ptName(sid) + (p.is ? ' ' + p.is : '') + ' · ' + md(st) + ' ' + hm(st), z ? lvEl(z.L) : null),
+    z ? h('div', { class:'chips' }, z.it.map(x => h('span', { class:'chip lvc l' + x.L, text:x.txt })),
+      h('span', { class:'chip' }, '风 ', h('b', { text:num(z.w) + ' / ' + num(z.g) + ' m/s' }), ' ' + dirZh(z.dir)), h('span', { class:'chip' }, '气温 ', h('b', { text:num(z.t) + '°C' })),
+      h('span', { class:'chip' }, '降雪 ', h('b', { text:num(z.s,1) + ' cm/时' }), z.r > 0 ? ' · 雨 ' + num(z.r,1) + ' mm' : ''), z.v != null ? h('span', { class:'chip' }, '能见度 ', h('b', { text:z.v >= 10000 ? '10 公里以上' : z.v >= 1000 ? num(z.v/1000,1) + ' 公里' : Math.round(z.v/50)*50 + ' 米' })) : null,
+      z.depth != null ? h('span', { class:'chip' }, '积雪 ', h('b', { text:Math.round(z.depth*100) + ' cm' })) : null) : h('div', { class:'sub', text:'这个时间没有预报。' }),
+    p.tag === '风口' ? h('div', { class:'sub', text:'这里是风口，实际阵风常比预报大，出发前看下面的实测。' }) : null, p.note ? h('div', { class:'sub', text:p.note }) : null);
+  const lgd = h('div', { class:'legend' }, [0,1,2,3].map(L => h('span', { class:'m' + L }, h('i', { class:'sw' }), LV[L].icon + ' ' + LV[L].label)),
+    h('span', { text:'格子里的字：风、雪、吹（吹雪）、冰、雾、雨' }), b ? h('span', null, h('i', { class:'sw', style:'box-shadow:inset 0 0 0 2px var(--text); background:none' }), hh(b.s) + ' 出发时你到各点的时间') : null);
+  const old = el.querySelector('.scroll'), keep = old ? old.scrollLeft : 0, sc = h('div', { class:'scroll' }, grid), key = S.leg + ':' + S.day + ':' + (b ? b.s : '');
+  fill(el, sc, ro, lgd);
+  if (key === gridKey) sc.scrollLeft = keep; else { gridKey = key; const e1 = grid.querySelector('.cell.eta'); sc.scrollLeft = e1 ? Math.max(0, e1.offsetLeft - 150) : 0; }
+}
+
+/* ---------- 实况 ---------- */
+function renderLive(){
+  const lg = curLeg(), el = $('#live'), out = [], rd = D.road;
+  out.push(h('h3', { text:'公路局路况（按行车顺序）' }));
+  if (rd && rd.road){ const age = rd.roadAt ? Date.now() - Date.parse(rd.roadAt) : null;
+    out.push(h('div', { class:'segs' }, lg.segs.map(id => { const s = segState(id); return s ? h('span', { class:'segc ' + (s.L == null ? 'ln' : 'l' + s.L), title:(s.en || '') + (s.t ? ' · 登记于 ' + md(s.t) + ' ' + hm(s.t) : '') }, h('b', { text:s.name }), ' ' + s.txt) : null; })),
+      h('p', { class:'muted' + (age > 90*6e4 ? ' badge warn' : ''), style:age > 90*6e4 ? 'display:inline-block' : '', text:'公路局数据采集于 ' + md(Date.parse(rd.roadAt)) + ' ' + hm(Date.parse(rd.roadAt)) + (age > 90*6e4 ? '，已经不新了，以公路局地图为准' : '') }));
+  } else out.push(h('p', { class:'sub' }, '官方路况还没有接入这个页面。出发前请看 ', h('a', { href:'https://umferdin.is/en', target:'_blank', rel:'noopener', text:'公路局实时路况地图' }), '。'));
+  out.push(h('h3', { style:'margin-top:14px', text:'沿途气象站实测和摄像头' }));
+  const rows = [];
+  for (const id of lg.pts){ const p = PTS[id], o = D.obs && D.obs[p.st], L = liveLv(o), open = !!S.cams[id];
+    rows.push(h('tr', null, h('td', { class:'nm' }, p.n, h('small', { text:(p.tag || p.is || '') + (o && o.name && o.name !== p.n && o.name !== p.is ? ' · 测站 ' + o.name : '') })),
+      h('td', null, o && o.fg != null ? [lvEl(L, ''), h('b', { text:num(o.f) + ' / ' + num(o.fg) }), ' m/s ' + dirTxt(o.d)] : h('span', { class:'muted', text:p.st ? '暂无' : '附近没有测站' })),
+      h('td', null, o && o.temp != null ? [h('b', { text:num(o.temp,1) + '°C' }), o.rte != null ? ' · 路面 ' + num(o.rte,1) + '°C' : ''] : ''),
+      h('td', { class:'muted', text:o && o.t ? hm(o.t) : '' }),
+      h('td', null, p.cam ? h('button', { class:'btn', type:'button', 'aria-expanded':String(open), text:open ? '收起' : '看路面', onclick(){ S.cams[id] = !open; renderLive(); } }) : '')));
+    if (open && p.cam) rows.push(h('tr', { class:'cams' }, h('td', { colspan:5 }, h('div', { class:'camrow' }, p.cam.map(c => h('img', { src:CAM + c + '.jpg?t=' + Math.floor(Date.now()/3e5), alt:p.n + ' 路面摄像头', loading:'lazy' }))), h('div', { class:'muted', text:'冰岛公路局摄像头，画面里有拍摄时间。' }))));
+  }
+  out.push(h('div', { class:'scroll' }, h('table', { class:'live' }, h('thead', null, h('tr', null, ['地点','平均风 / 阵风','气温','观测时间','摄像头'].map(t => h('th', { scope:'col', text:t })))), h('tbody', null, rows))));
+  $('#live-sub').textContent = lg.n;
+  fill(el, out);
+}
+
+/* ---------- 换一天 ---------- */
+function renderPlan(){
+  const head = h('tr', null, h('th', { class:'sp' }), Array.from({ length:DAYS }, (_,n) => h('th', { scope:'col' }, n === 0 ? '今天' : n === 1 ? '明天' : md(dayStart(n)), h('br'), (n < 2 ? md(dayStart(n)) + ' ' : '') + WD[new Date(dayStart(n)).getUTCDay()])));
+  const rows = LEGS.map(lg => h('tr', null, h('th', { class:'sp', scope:'row' }, lg.n, h('small', { text:(lg.round ? '单程 ' : '') + lg.km + ' 公里 · 按 ' + lg.win + ' 小时' })),
+    EV[lg.id].map((b,n) => h('td', null, h('button', { type:'button', class:'pc m' + (b ? b.L : 'n'), 'aria-pressed':String(lg.id === S.leg && n === S.day),
+      'aria-label':lg.n + '，' + dayLabel(n) + '，' + (b ? LV[b.L].label + '，建议 ' + hh(b.s) + ' 出发' : '无数据') + (PLAN[ymd(dayStart(n))] === lg.id ? '，原计划' : ''),
+      onclick(){ S.leg = lg.id; S.day = n; S.cell = null; mapFit = true; render(); window.scrollTo({ top:0, behavior:'smooth' }); } },
+      PLAN[ymd(dayStart(n))] === lg.id ? h('span', { class:'tag', text:'计划' }) : null,
+      h('b', { text:b ? LV[b.L].icon + ' ' + LV[b.L].label : '—' }), h('small', { text:b ? hh(b.s) + ' 出发' : n === 0 && D.weather ? '今天已晚' : '无预报' }))))));
+  fill($('#plan'), h('table', { class:'plan' }, h('thead', null, head), h('tbody', null, rows)));
+}
+
+/* ---------- 预警和文字预报 ---------- */
+function renderAlerts(){
+  const el = $('#alerts'), rd = D.road, lg = curLeg();
+  $('#alerts-sub').textContent = rd && rd.alertsAt ? '采集于 ' + md(Date.parse(rd.alertsAt)) + ' ' + hm(Date.parse(rd.alertsAt)) : '';
+  if (!rd || !rd.alerts){ fill(el, h('li', { class:'sub ln' }, '预警还没有接入这个页面，请看 ', h('a', { href:'https://en.vedur.is/alerts', target:'_blank', rel:'noopener', text:'气象局预警页' }), '。')); return; }
+  const al = activeAlerts();
+  if (!al.length){ fill(el, h('li', { class:'sub l0', text:'现在没有生效或即将生效的气象预警。' })); return; }
+  const hint = a => { const m = (a.desc || '').match(/(\d+)\s*[-–]\s*(\d+)\s*m\/s/), w = m ? '风速 ' + m[1] + '–' + m[2] + ' m/s。' : '';
+    return w + (/snow|ice/i.test(a.type) ? '大风伴随降雪和吹雪，能见度差，道路尤其是山路可能无法通行。' : /wind/i.test(a.type) ? '大风，山边阵风更强，对露营车、厢式车这类怕风的车辆危险。' : /rain/i.test(a.type) ? '强降雨，注意积水和落石。' : ''); };
+  const col = { 1:'黄色', 2:'橙色', 3:'红色' }, typ = t => /snow|ice/i.test(t) ? '风雪' : /wind/i.test(t) ? '大风' : /rain/i.test(t) ? '暴雨' : /fog/i.test(t) ? '浓雾' : /avalanche/i.test(t) ? '雪崩' : t;
+  fill(el, al.map(a => { const L = alertLv(a), mine = onLeg(a, lg);
+    return h('li', { class:'l' + L }, h('div', null, h('b', { text:col[L] + typ(a.type) + '预警 · ' + a.areas.map(areaZh).join('、') }), mine ? h('span', { class:'badge warn', style:'margin-left:8px', text:'在所选路段上' }) : null),
+      h('div', { class:'sub', text:md(Date.parse(a.onset)) + ' ' + hm(Date.parse(a.onset)) + ' 至 ' + md(Date.parse(a.expires)) + ' ' + hm(Date.parse(a.expires)) }), hint(a) ? h('div', { text:hint(a) }) : null, h('div', { class:'en', lang:'en', text:a.headline + '. ' + a.desc })); }));
+}
+function renderOutlook(){
+  const el = $('#outlook'), t = D.txt;
+  if (!t || !t.length){ fill(el, h('p', { class:'sub', text:M.txt && M.txt.err ? '文字预报没有拿到。' : '正在获取数据…' })); return; }
+  const name = { 7:'今明两天', 27:'之后几天' };
+  fill(el, t.map(x => h('div', { style:'margin-bottom:12px' }, h('h3', { text:(name[x.id] || x.title) + (x.made ? ' · 发布于 ' + x.made.slice(5,16).replace('-', '/') : '') }), h('div', { class:'outlook', lang:'en', text:x.body }))));
+}
+
+/* ---------- 启动 ---------- */
+(function init(){
+  const d = new Date(); S.day = d.getUTCHours() >= 17 ? 1 : 0;
+  S.leg = PLAN[ymd(dayStart(S.day))] || (ymd(dayStart(S.day)) > '2027-01-04' ? 'e' : 'a');
+  if (location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) $('#nav-aurora').href = 'aurora.html';
+  $('#refresh').addEventListener('click', refresh);
+  render(); refresh();
+  if (geoOn && navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name:'geolocation' }).then(p => { if (p.state === 'granted') locate(); }, () => {});
+  setInterval(() => { if (!document.hidden) refresh(); else schedule(); }, 10*6e4);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastRefresh > 5*6e4) refresh(); });
+})();
+</script>
+</body>
+</html>
