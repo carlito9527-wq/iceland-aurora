@@ -1,37 +1,96 @@
-# 定时采集冰岛公路局官方路况和气象预警，写到 data 分支的 road.json，供 road.html 读取。
+# 采集冰岛公路局官方路况和气象预警，写到 data 分支的 road.json，供 road.html 读取。
+#
+# GitHub 的定时触发（schedule）很不准：2026-12-30 装好后 9 个半小时只触发了 1 次。
+# 所以这里改成“接力”：一次运行持续约 5 小时，每 15 分钟采集一次，结束时自己启动下一次。
+# schedule 只当看门狗用：接力断了，它下次触发时会重新起一轮。
+# 到 STOP_AFTER 这个日期之后不再接力，任务自己停下。
 name: Collect road status
 
 on:
   schedule:
-    - cron: '4,19,34,49 * * * *'   # 约每 15 分钟一次（GitHub 的定时任务可能延迟）
+    - cron: '7,37 * * * *'
   workflow_dispatch:
+    inputs:
+      handover:
+        description: '内部使用：由上一轮运行启动'
+        type: boolean
+        default: false
+      minutes:
+        description: '这一轮持续多少分钟（默认 315）'
+        default: '315'
+      interval:
+        description: '两次采集之间隔多少秒（默认 840）'
+        default: '840'
 
 permissions:
   contents: write
-
-concurrency:
-  group: collect-road
-  cancel-in-progress: false
+  actions: write
 
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 350
     steps:
       - name: Collect and publish
         env:
           TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          HANDOVER: ${{ inputs.handover }}
+          MINUTES: ${{ inputs.minutes }}
+          INTERVAL: ${{ inputs.interval }}
+          STOP_AFTER: '2027-01-11T00:00:00Z'
         run: |
-          set -euo pipefail
-          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git clone --quiet --depth 1 --branch main "$url" src
-          git clone --quiet --depth 1 --branch data "$url" out
-          node --version
-          node src/tools/collect.mjs out/road.json
-          cd out
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add road.json
-          # data 分支只保留一个提交，仓库不会越跑越大
-          git commit --quiet --amend --reset-author -m "data: road status and warnings $(date -u +%FT%TZ)"
-          git push --quiet --force origin HEAD:data
+          set -uo pipefail
+          repo="$GITHUB_REPOSITORY"
+          url="https://x-access-token:${TOKEN}@github.com/${repo}.git"
+          now() { date -u +%s; }
+          stop_after=$(date -u -d "$STOP_AFTER" +%s)
+          if [ "$(now)" -ge "$stop_after" ]; then echo "past $STOP_AFTER; nothing to do"; exit 0; fi
+
+          mins=$(( ${MINUTES:-315} + 0 )); [ "$mins" -lt 1 ] && mins=1; [ "$mins" -gt 330 ] && mins=330
+          gap=$(( ${INTERVAL:-840} + 0 )); [ "$gap" -lt 30 ] && gap=30
+
+          # 这个工作流里除自己以外还没结束的运行数；$1 是附加的筛选条件
+          others() {
+            gh api "repos/${repo}/actions/workflows/collect-road.yml/runs?per_page=30" \
+              --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != ${GITHUB_RUN_ID} ${1:-})] | length" 2>/dev/null || echo 0
+          }
+
+          collect_once() {
+            rm -rf out
+            git clone --quiet --depth 1 --branch data "$url" out || return 1
+            node src/tools/collect.mjs out/road.json || return 1
+            ( cd out
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add road.json
+              # data 分支只保留一个提交，仓库不会越跑越大
+              git commit --quiet --amend --reset-author -m "data: road status and warnings $(date -u +%FT%TZ)"
+              git push --quiet --force origin HEAD:data ) || return 1
+          }
+
+          git clone --quiet --depth 1 --branch main "$url" src || exit 1
+
+          # 已经有一轮在跑：只采集一次就走（看门狗触发或手动刷新）
+          if [ "${HANDOVER:-}" != "true" ] && [ "$(others)" -gt 0 ]; then
+            echo "a collection loop is already running; collecting once and leaving"
+            collect_once || echo "this round failed"
+            exit 0
+          fi
+
+          end=$(( $(now) + mins*60 ))
+          round=0
+          while :; do
+            round=$((round+1))
+            # 万一同时起了两轮，让先起的那一轮继续，后起的退出
+            if [ "$round" -gt 1 ] && [ "$(others "and .id < ${GITHUB_RUN_ID}")" -gt 0 ]; then
+              echo "an older loop is still running; leaving it to that one"; exit 0
+            fi
+            collect_once || echo "round $round failed; will retry next round"
+            [ "$(now)" -ge "$end" ] && break
+            sleep "$gap"
+          done
+
+          if [ "$(now)" -lt "$stop_after" ]; then
+            gh workflow run collect-road.yml --repo "$repo" --ref main -f handover=true && echo "handed over to the next run"
+          fi
