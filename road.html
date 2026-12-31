@@ -467,13 +467,15 @@ function evalStart(lg, d0, s){
   return worst ? { s, L, worst, path } : null;
 }
 function evalDay(lg, n){
-  const d0 = dayStart(n), mid = PTS[lg.pts[Math.floor(lg.pts.length/2)]], now = Date.now(); let best = null;
+  const d0 = dayStart(n), mid = PTS[lg.pts[Math.floor(lg.pts.length/2)]], now = Date.now(), all = []; let best = null;
   for (let s = H0; s <= Math.max(H0, 21 - lg.win); s++){
     if (d0 + (s+1)*HOUR < now && n === 0) continue;                       // 今天已经过去的出发时间
-    const r = evalStart(lg, d0, s); if (!r) continue;
+    const r = evalStart(lg, d0, s); if (!r) continue; all.push(r);
     r.light = 0; for (let k = s; k < s + lg.win; k++) if (sunAlt(d0 + (k+0.5)*HOUR, mid.lat, mid.lon) > -6) r.light++;
     if (!best || r.L < best.L || r.L === best.L && (r.light > best.light || r.light === best.light && Math.abs(s-9) < Math.abs(best.s-9))) best = r;
   }
+  // 风险最低的出发时间如果大半在天黑后，再给一个白天走的备选
+  if (best && best.light < lg.win/2){ let a = null; for (const r of all) if (r.light > best.light && (!a || r.light > a.light || r.light === a.light && (r.L < a.L || r.L === a.L && Math.abs(r.s-10) < Math.abs(a.s-10)))) a = r; if (a) best.alt = a; }
   return best;
 }
 let EV = {};
@@ -521,6 +523,7 @@ function renderHero(){
     up ? h('p', { text:(offL >= vL ? '公路局现在标注的路况' : '沿途实测的阵风') + '比预报更差，以现在的实况为准。等公路局把下面这些路段的状态改好再考虑出发。' }) : null,
     h('p', null, b.L <= 1 ? [up ? '只看预报的话，' : '建议 ', h('b', { text:hh(b.s) }), ' 出发' + (up ? '相对最好' : '') + '，' + hh(b.s + lg.win) + ' 前后' + (lg.round ? '回到' : '到') + '。'] : ['这一天没有稳妥的出发时间，相对最好的是 ', h('b', { text:hh(b.s) }), ' 出发。']),
     h('p', { text:b.L > 0 ? '最需要注意：' + ptName(b.worst.id) + ' ' + hm(b.worst.t) + ' 前后，' + b.worst.z.it[0].txt + '。' : '按这个时间走，沿途预报没有明显的风雪。' }));
+  if (b.alt && b.L <= 1){ const a = b.alt; left.append(h('p', null, '不过这个时间大部分路程在天黑后。想趁白天走：', h('b', { text:hh(a.s) }), ' 出发，评级是“' + LV[a.L].label + '”' + (a.L > 0 ? '，' + ptName(a.worst.id) + ' ' + hm(a.worst.t) + ' 前后' + a.worst.z.it[0].txt : '') + '。')); }
   if (b.L >= 2){ let alt = null; EV[lg.id].forEach((x,n) => { if (x && n !== S.day && x.L < b.L && (!alt || x.L < alt.x.L)) alt = { x, n }; }); if (alt) left.append(h('p', { class:'sub' }, '这段路 ', h('b', { text:dayLabel(alt.n) }), ' 条件更好（' + LV[alt.x.L].label + '，' + hh(alt.x.s) + ' 出发）。')); }
   const [rise, set] = sunCross(d0, dest.lat, dest.lon, -0.83), [dawn, dusk] = sunCross(d0, dest.lat, dest.lon, -6);
   left.append(h('p', { class:'sub', text:dawn && dusk ? '天光 ' + hm(dawn) + '–' + hm(dusk) + (rise && set ? '（日出 ' + hm(rise) + '，日落 ' + hm(set) + '）' : '（太阳不升出地平线）') + '，按' + dest.n + '算。' + (lg.win > (dusk-dawn)/HOUR ? '路程比天光长，有一部分要摸黑开。' : '') : '这一天没有天光。' }));
