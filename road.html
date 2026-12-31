@@ -326,7 +326,7 @@ const LEGS = [
     segs:['909360037','909030037','909020037','909010037','908040037','908030037','908020037','908010037','907210037','907160037','907150037','904060037','904050037','904040037','804020037','904010037','904000037','814700037','903030037','903020037'],
     note:'东线封路时的退路。和北上是同一条路：三个山口，加上 Hafnarfjall、Kjalarnes 两个风口。' },
 ];
-const PLAN = { '2026-12-31':'c', '2027-01-01':'c', '2027-01-02':'c', '2027-01-03':'g', '2027-01-04':'h', '2027-01-05':'i', '2027-01-06':'j' };
+const PLAN = { '2026-12-31':'c', '2027-01-01':'c', '2027-01-02':'g', '2027-01-03':'h', '2027-01-04':'i', '2027-01-05':'j' };
 const AREA = [['Capital','首都地区'],['South Iceland','南部'],['Faxa','法赫萨湾（博尔加内斯一带）'],['Brei','布雷扎湾（斯奈山半岛）'],['Westfjords','西峡湾'],['Northwest','西北部'],['Northeast','东北部（阿克雷里、米湖）'],['East Iceland','东部（埃伊尔斯塔济）'],['Eastfjords','东峡湾'],['Southeast','东南部（赫本、冰河湖）'],['highlands','中央高地']];
 const LV = [ { k:'l0', label:'正常', icon:'●', go:'条件正常' }, { k:'l1', label:'注意', icon:'▲', go:'可以走，多留神' }, { k:'l2', label:'危险', icon:'◆', go:'不建议上路' }, { k:'l3', label:'极危险', icon:'■', go:'不要上路' } ];
 const RC = { GREIDFAERT:[0,'畅通'], HALKUBLETTIR:[1,'局部结冰'], HALKA:[1,'路滑'], FLUGHALT:[2,'极滑'], SNJOTHEKJA:[1,'积雪'], KRAP:[1,'雪泥'], THAEFINGUR:[2,'行车困难'], THUNGFAERT:[2,'通行困难'], OFAERT_VEDUR:[3,'无法通行'], OFAERT_ANNAD:[3,'无法通行'], OFAERT:[3,'无法通行'], LOKAD:[3,'封闭'], OTHEKKT:[null,'无信息'], EKKI_I_THJONUSTU:[null,'冬季不维护'] };
@@ -678,7 +678,7 @@ function renderOutlook(){
 /* ---------- 启动 ---------- */
 (function init(){
   const d = new Date(); S.day = d.getUTCHours() >= 17 ? 1 : 0;
-  S.leg = PLAN[ymd(dayStart(S.day))] || (ymd(dayStart(S.day)) > '2027-01-06' ? 'j' : 'c');
+  S.leg = PLAN[ymd(dayStart(S.day))] || (ymd(dayStart(S.day)) > '2027-01-05' ? 'j' : 'c');
   if (location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) $('#nav-aurora').href = 'aurora.html';
   $('#refresh').addEventListener('click', refresh);
   render(); refresh();
