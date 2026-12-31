@@ -315,7 +315,7 @@ const LEGS = [
     segs:['903010037','253020037','252090037','902030037','902040037','901130037','901230037','901220037','901210037','901050037','901040037'],
     note:'Hellisheiði 山口冬天常因风雪临时关闭。Eyjafjöll 山脚和维克西边的 Reynisfjall 阵风很强。' },
 ];
-const PLAN = { '2026-12-30':'a', '2026-12-31':'b', '2027-01-01':'c', '2027-01-02':'c', '2027-01-03':'d', '2027-01-04':'e' };
+const PLAN = { '2026-12-31':'c', '2027-01-01':'c', '2027-01-02':'c', '2027-01-03':'d', '2027-01-04':'e' };
 const AREA = [['Capital','首都地区'],['South Iceland','南部'],['Faxa','法赫萨湾（博尔加内斯一带）'],['Brei','布雷扎湾（斯奈山半岛）'],['Westfjords','西峡湾'],['Northwest','西北部'],['Northeast','东北部（阿克雷里、米湖）'],['East Iceland','东部'],['Eastfjords','东峡湾'],['Southeast','东南部'],['highlands','中央高地']];
 const LV = [ { k:'l0', label:'正常', icon:'●', go:'条件正常' }, { k:'l1', label:'注意', icon:'▲', go:'可以走，多留神' }, { k:'l2', label:'危险', icon:'◆', go:'不建议上路' }, { k:'l3', label:'极危险', icon:'■', go:'不要上路' } ];
 const RC = { GREIDFAERT:[0,'畅通'], HALKUBLETTIR:[1,'局部结冰'], HALKA:[1,'路滑'], FLUGHALT:[2,'极滑'], SNJOTHEKJA:[1,'积雪'], KRAP:[1,'雪泥'], THAEFINGUR:[2,'行车困难'], THUNGFAERT:[2,'通行困难'], OFAERT_VEDUR:[3,'无法通行'], OFAERT_ANNAD:[3,'无法通行'], OFAERT:[3,'无法通行'], LOKAD:[3,'封闭'], OTHEKKT:[null,'无信息'], EKKI_I_THJONUSTU:[null,'冬季不维护'] };
@@ -636,7 +636,7 @@ function renderPlan(){
   const head = h('tr', null, h('th', { class:'sp' }), Array.from({ length:DAYS }, (_,n) => h('th', { scope:'col' }, n === 0 ? '今天' : n === 1 ? '明天' : md(dayStart(n)), h('br'), (n < 2 ? md(dayStart(n)) + ' ' : '') + WD[new Date(dayStart(n)).getUTCDay()])));
   const rows = LEGS.map(lg => h('tr', null, h('th', { class:'sp', scope:'row' }, lg.n, h('small', { text:(lg.round ? '单程 ' : '') + lg.km + ' 公里 · 按 ' + lg.win + ' 小时' })),
     EV[lg.id].map((b,n) => h('td', null, h('button', { type:'button', class:'pc m' + (b ? b.L : 'n'), 'aria-pressed':String(lg.id === S.leg && n === S.day),
-      'aria-label':lg.n + '，' + dayLabel(n) + '，' + (b ? LV[b.L].label + '，建议 ' + hh(b.s) + ' 出发' : '无数据') + (PLAN[ymd(dayStart(n))] === lg.id ? '，原计划' : ''),
+      'aria-label':lg.n + '，' + dayLabel(n) + '，' + (b ? LV[b.L].label + '，建议 ' + hh(b.s) + ' 出发' : '无数据') + (PLAN[ymd(dayStart(n))] === lg.id ? '，计划' : ''),
       onclick(){ S.leg = lg.id; S.day = n; S.cell = null; mapFit = true; render(); window.scrollTo({ top:0, behavior:'smooth' }); } },
       PLAN[ymd(dayStart(n))] === lg.id ? h('span', { class:'tag', text:'计划' }) : null,
       h('b', { text:b ? LV[b.L].icon + ' ' + LV[b.L].label : '—' }), h('small', { text:b ? hh(b.s) + ' 出发' : n === 0 && D.weather ? '今天已晚' : '无预报' }))))));
@@ -667,7 +667,7 @@ function renderOutlook(){
 /* ---------- 启动 ---------- */
 (function init(){
   const d = new Date(); S.day = d.getUTCHours() >= 17 ? 1 : 0;
-  S.leg = PLAN[ymd(dayStart(S.day))] || (ymd(dayStart(S.day)) > '2027-01-04' ? 'e' : 'a');
+  S.leg = PLAN[ymd(dayStart(S.day))] || (ymd(dayStart(S.day)) > '2027-01-04' ? 'e' : 'c');
   if (location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname)) $('#nav-aurora').href = 'aurora.html';
   $('#refresh').addEventListener('click', refresh);
   render(); refresh();
