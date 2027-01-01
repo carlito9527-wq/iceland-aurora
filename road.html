@@ -29,6 +29,7 @@
   --l2:#f18a59;  /* 危险 */
   --l3:#dc3c3d;  /* 极危险 */
   --me:#5aa9ff;  /* 我的位置 */
+  --poi:#b9a3ff; /* 景点 */
   --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
@@ -105,6 +106,21 @@ select{background:var(--surface-2); border:1px solid var(--line); border-radius:
 .leaflet-bar a:hover{background:var(--surface)}
 .strip{display:flex; gap:2px; margin-top:8px}
 .strip span{flex:1; min-width:0; border-radius:4px; padding:3px 0; text-align:center; font-size:11px; line-height:1.3; background:color-mix(in oklab, var(--c) var(--m), var(--surface-2)); color:var(--fg)}
+
+/* 沿途景点：星形，和风险等级的圆、三角、菱形、方块分开 */
+.poi{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:8px; list-style:none; margin:10px 0 0; padding:0}
+.poi li{background:var(--surface-2); border-radius:10px; padding:10px 12px; display:grid; gap:4px; align-content:start}
+.poi .ph{display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline}
+.poi .nm{background:none; border:0; padding:0; font-weight:600; font-size:15px; text-align:left}
+.poi button.nm{cursor:pointer; text-decoration:underline; text-decoration-color:var(--text-3); text-underline-offset:3px}
+.poi .nm i{font-style:normal; color:var(--poi); margin-right:6px}
+.poi .is{font-size:12px; color:var(--text-3)}
+.poi a{font-size:12px; color:var(--text-2)}
+.ptag{font-size:11px; border:1px solid var(--line); border-radius:999px; padding:0 8px; color:var(--text-2); white-space:nowrap}
+.poi-foot{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+.poi-ic{display:grid; place-items:center}
+.poi-ic path{fill:var(--poi); stroke:#0b1220; stroke-width:2; stroke-linejoin:round; paint-order:stroke}
+.poi-ic.no path{fill:#0b1220; stroke:var(--poi); stroke-width:1.6}
 
 /* 沿途逐小时 */
 .hgrid{display:grid; grid-template-columns:138px repeat(var(--n),minmax(28px,1fr)); gap:2px; min-width:calc(138px + var(--n) * 30px)}
@@ -200,11 +216,16 @@ footer{font-size:12px; color:var(--text-3); display:grid; gap:6px; max-width:72e
   </section>
 
   <section class="card" aria-labelledby="h-geo">
-    <header><h2 id="h-geo">我的位置</h2><span class="muted">地图上的圆点是沿途监控点，颜色是所选这天按建议时间经过时的风险</span></header>
+    <header><h2 id="h-geo">我的位置</h2><span class="muted">地图上的圆点是沿途监控点，颜色是所选这天按建议时间经过时的风险；星号是景点</span></header>
     <div class="geo">
       <div id="geo"></div>
       <div id="map" role="img" aria-label="路线地图"></div>
     </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-poi" id="poi-card" hidden>
+    <header><h2 id="h-poi">沿途值得停的地方</h2><span class="muted" id="poi-sub"></span></header>
+    <div id="poi"></div>
   </section>
 
   <section class="card" aria-labelledby="h-grid">
@@ -335,6 +356,56 @@ const LEGS = [
     note:'东线封路时的退路。和北上是同一条路：三个山口，加上 Hafnarfjall、Kjalarnes 两个风口。' },
 ];
 const PLAN = { '2026-12-31':'c', '2027-01-01':'c', '2027-01-02':'g', '2027-01-03':'h', '2027-01-04':'k', '2027-01-05':'n', '2027-01-06':'m', '2027-01-07':'j' };
+/* ---------- 沿途景点：k 是 go 顺路 / det 要绕路 / no 冬天不建议；at 是同一地点的监控点 ---------- */
+const POI = {
+  forest:{ n:'森林温泉', is:'Forest Lagoon', lat:65.6699, lon:-18.0418, d:'阿克雷里对岸林子里的温泉，开车几分钟，泡着看峡湾和小镇的灯。' },
+  akk:{ n:'阿克雷里教堂', is:'Akureyrarkirkja', at:'aku', lat:65.6799, lon:-18.0909, d:'小镇地标，站在台阶上看峡湾。镇上的红灯是心形的。' },
+  god:{ n:'众神瀑布', is:'Goðafoss', at:'god', lat:65.6828, lon:-17.5506, d:'就在 1 号公路边，从停车场走 5 分钟到观景台。', w:'步道结冰，靠近崖边要小心。' },
+  hver:{ n:'Hverir 泥浆地热区', is:'Námafjall', lat:65.6411, lon:-16.8092, d:'米湖东边，紧挨 1 号公路。冒泡的泥浆池和喷气孔，停 20 分钟就够。' },
+  jard:{ n:'米湖温泉', is:'Jarðböðin', lat:65.6305, lon:-16.8476, d:'蓝色的露天地热温泉，离 1 号公路约 2 公里。' },
+  dimm:{ n:'Dimmuborgir 黑色城堡', is:'Dimmuborgir', lat:65.5917, lon:-16.9127, k:'det', det:'单程约 7 公里', d:'黑色熔岩石柱和拱洞，有好走的环形步道。从米湖的 Reykjahlíð 沿 848 号路往南。' },
+  geosea:{ n:'GeoSea 海水温泉', is:'Húsavík', at:'hus', lat:66.0526, lon:-17.3613, d:'胡萨维克悬崖上的无边海水温泉，对着海湾。' },
+  dett:{ n:'黛提瀑布', is:'Dettifoss', lat:65.8144, lon:-16.3845, k:'no', d:'常被称作欧洲最有力量的瀑布。', w:'通往瀑布的 862 号路冬天常封，停车场到瀑布还要在雪里走约 1 公里。公路局标为畅通才考虑。' },
+  stud:{ n:'Stuðlagil 玄武岩峡谷', is:'Stuðlagil', lat:65.1636, lon:-15.3091, k:'no', d:'两岸是整面的玄武岩石柱。', w:'要离开 1 号公路走约 19 公里的 923 号支路，支路和观景台台阶冬天结冰，白天时间也不够。' },
+  vok:{ n:'Vök 漂浮温泉', is:'Vök Baths', lat:65.3031, lon:-14.4475, d:'埃伊尔斯塔济前约 5 公里，湖面上的漂浮温泉池，到了之后晚上去正好。' },
+  seyd:{ n:'塞济斯菲厄泽', is:'Seyðisfjörður', lat:65.2598, lon:-14.0049, k:'det', det:'来回多 1 个多小时', d:'有彩虹路和蓝色小教堂的峡湾小镇。', w:'要翻 Fjarðarheiði 高山口（93 号路），有雾或风雪时不要去。' },
+  egg:{ n:'都皮沃古尔石蛋', is:'Eggin í Gleðivík', at:'dju', lat:64.6619, lon:-14.2951, d:'港口边一排 34 颗花岗岩鸟蛋雕塑，离 1 号公路几分钟。' },
+  hval:{ n:'Hvalnes 灯塔', is:'Hvalnesviti', at:'hvn', lat:64.4022, lon:-14.5401, d:'橙色灯塔和黑卵石滩，就在路边。', w:'这里是风口，风大时别下车太久。' },
+  stok:{ n:'蝙蝠山', is:'Stokksnes / Vestrahorn', lat:64.2489, lon:-14.995, k:'det', det:'单程约 5 公里', d:'赫本以东。黑沙丘配尖山，这一带最出片的地方。在 Viking Café 按人买门票。' },
+  hofn:{ n:'赫本港口', is:'Höfn', at:'hof', lat:64.2505, lon:-15.2035, d:'冰岛的“龙虾镇”，港口边有几家龙虾餐厅。', w:'部分餐厅冬季歇业，先查营业时间。' },
+  hali:{ n:'Þórbergssetur 书墙博物馆', is:'Hali', lat:64.1298, lon:-16.0178, d:'外墙做成一排巨大书脊的作家纪念馆，带餐厅。在冰河湖以东约 13 公里的 1 号公路边。' },
+  jok:{ n:'冰河湖和钻石沙滩', is:'Jökulsárlón', at:'jok', lat:64.0484, lon:-16.179, d:'冰山从冰川漂向大海，常能看到海豹；隔着公路就是碎冰冲上黑沙滩的钻石沙滩。天晴的夜里适合看极光。', w:'别站到浪能打到的冰块上。' },
+  cave:{ n:'蓝冰洞', is:'Breiðamerkurjökull', at:'jok', lat:64.0484, lon:-16.179, d:'冬季限定。从冰河湖停车场坐越野车出发，全程 3 小时左右，必须提前订。', w:'大风或回暖时会取消，订的时候问清退改。' },
+  fjal:{ n:'Fjallsárlón 小冰河湖', is:'Fjallsárlón', lat:64.0155, lon:-16.3686, d:'冰河湖以西约 10 公里，人少，冰川就在湖对面。从停车场走几分钟。' },
+  hofk:{ n:'霍夫草皮教堂', is:'Hofskirkja', lat:63.907, lon:-16.7067, d:'屋顶长草的小教堂，冰岛仅存的几座草皮教堂之一。离 1 号公路不到 1 公里。' },
+  skaf:{ n:'斯卡夫塔山', is:'Skaftafell', at:'ska', lat:64.0167, lon:-16.9663, d:'走到冰舌前是平路，来回约 1 小时；Svartifoss 黑瀑布单程约 1.5 公里上坡。', w:'步道结冰时要冰爪。这一带是风口，先看这天的评级。' },
+  fjad:{ n:'羽毛峡谷', is:'Fjaðrárgljúfur', lat:63.7712, lon:-18.1714, k:'det', det:'单程约 3 公里', d:'弯曲的深谷，沿崖顶步道走到观景台约 1 公里。', w:'岔路和步道结冰时别勉强，融雪期步道会临时关闭。' },
+  eldh:{ n:'Eldhraun 苔藓熔岩原', is:'Eldhraun', lat:63.7077, lon:-18.2844, d:'一望无际、盖着厚苔藓的熔岩，1 号公路穿过其中，路边有停车点。', w:'苔藓很脆弱，不要踩上去。' },
+  reyn:{ n:'黑沙滩', is:'Reynisfjara', lat:63.4043, lon:-19.0453, k:'det', det:'单程约 5 公里', d:'玄武岩石柱墙和海里的礁石柱。', w:'这里的“偷袭浪”卷走过多名游客。看入口的警示灯，离水远一点，别背对大海。' },
+  dyrh:{ n:'Dyrhólaey 拱门岬角', is:'Dyrhólaey', lat:63.403, lon:-19.1272, k:'det', det:'单程约 6 公里', d:'在岬角上俯瞰黑沙海岸和海蚀拱门。', w:'上到灯塔的那段坡路结冰时别开，停在下层停车场。' },
+  solh:{ n:'Sólheimajökull 冰川', is:'Sólheimajökull', lat:63.5305, lon:-19.3706, k:'det', det:'单程约 4 公里', d:'从停车场走 15 分钟到冰舌前。', w:'没有向导和装备不要上冰。' },
+  dc3:{ n:'飞机残骸', is:'Sólheimasandur DC-3', lat:63.4907, lon:-19.364, k:'det', det:'来回步行约 2 小时', d:'黑沙原上的 DC-3 残骸。从路边停车场走过去单程约 3.5 公里，也有收费接驳车。', w:'全程没有遮挡，大风或能见度差时别去。' },
+  skog:{ n:'斯科加瀑布', is:'Skógafoss', lat:63.5321, lon:-19.5113, d:'60 米高的瀑布，离 1 号公路不到 1 公里，可以走到瀑布脚下。', w:'水雾会把地面冻成冰壳。这一带是 Eyjafjöll 风口。' },
+  selj:{ n:'塞里雅兰瀑布', is:'Seljalandsfoss', at:'slj', lat:63.6155, lon:-19.9882, d:'紧挨 1 号公路。', w:'瀑布后面的小路冬天常因结冰关闭，正面看就好。' },
+};
+const LEG_POI = {
+  c:['forest','akk','god','hver','jard','dimm','geosea'],
+  g:['god','hver','jard','dimm','dett','stud','vok'],
+  h:['seyd','egg','hval','stok','hofn'],
+  k:['stok','hali','jok'],
+  n:['cave','jok','fjal','hofk','skaf','hali'],
+  m:['fjal','skaf','fjad','eldh','reyn','dyrh'],
+  j:['reyn','dyrh','solh','dc3','skog','selj'],
+};
+const LEG_POI_NOTE = {
+  g:'米湖之后约 165 公里没有服务区，景点都集中在前半程和终点。',
+  h:'冬天野生驯鹿会下到路边，都皮沃古尔到赫本之间最常见。天黑时它们会横穿公路，开慢一点。',
+  k:'蝙蝠山在赫本以东。前一天没赶上天亮的话，可以这天早上先折回去看，再往西走。',
+  n:'蓝冰洞要提前订，大风天会取消。',
+  m:'黑沙滩和 Dyrhólaey 在维克以西约 10 公里，也可以留到第二天早上。',
+};
+for (const lg of LEGS){ lg.poi = LEG_POI[lg.id] || []; lg.poiNote = LEG_POI_NOTE[lg.id] || ''; }
+const STAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"/></svg>';
 const AREA = [['Capital','首都地区'],['South Iceland','南部'],['Faxa','法赫萨湾（博尔加内斯一带）'],['Brei','布雷扎湾（斯奈山半岛）'],['Westfjords','西峡湾'],['Northwest','西北部'],['Northeast','东北部（阿克雷里、米湖）'],['East Iceland','东部（埃伊尔斯塔济）'],['Eastfjords','东峡湾'],['Southeast','东南部（赫本、冰河湖）'],['highlands','中央高地']];
 const LV = [ { k:'l0', label:'正常', icon:'●', go:'条件正常' }, { k:'l1', label:'注意', icon:'▲', go:'可以走，多留神' }, { k:'l2', label:'危险', icon:'◆', go:'不建议上路' }, { k:'l3', label:'极危险', icon:'■', go:'不要上路' } ];
 const RC = { GREIDFAERT:[0,'畅通'], HALKUBLETTIR:[1,'局部结冰'], HALKA:[1,'路滑'], FLUGHALT:[2,'极滑'], SNJOTHEKJA:[1,'积雪'], KRAP:[1,'雪泥'], THAEFINGUR:[2,'行车困难'], THUNGFAERT:[2,'通行困难'], OFAERT_VEDUR:[3,'无法通行'], OFAERT_ANNAD:[3,'无法通行'], OFAERT:[3,'无法通行'], LOKAD:[3,'封闭'], OTHEKKT:[null,'无信息'], EKKI_I_THJONUSTU:[null,'冬季不维护'] };
@@ -497,7 +568,7 @@ const onLeg = (a, lg) => a.areas.some(x => lg.reg.some(k => x.indexOf(k) >= 0));
 /* ---------- 渲染 ---------- */
 function render(){
   EV = {}; for (const lg of LEGS){ EV[lg.id] = []; for (let n = 0; n < DAYS; n++) EV[lg.id].push(evalDay(lg, n)); }
-  renderStatus(); renderControls(); renderHero(); renderGeo(); renderMap(); renderGrid(); renderLive(); renderPlan(); renderAlerts(); renderOutlook();
+  renderStatus(); renderControls(); renderHero(); renderGeo(); renderMap(); renderPoi(); renderGrid(); renderLive(); renderPlan(); renderAlerts(); renderOutlook();
 }
 function renderStatus(){
   const keys = Object.keys(SOURCES), last = Math.max(0, ...keys.map(k => M[k] && M[k].at || 0)), fails = keys.filter(k => M[k] && M[k].err && k !== 'road');
@@ -576,7 +647,7 @@ function renderGeo(){
   }
   fill(el, out);
 }
-let map = null, mapLayers = null, mapFit = true;
+let map = null, mapLayers = null, mapFit = true, poiMk = {}, poiKey = null;
 function renderMap(){
   const box = $('#map');
   if (!window.L){ if (!box.dataset.off){ box.dataset.off = '1'; box.style.height = 'auto'; fill(box, h('p', { class:'sub', style:'padding:12px', text:'地图没有加载出来（需要联网），不影响其他内容。' })); } return; }
@@ -584,6 +655,7 @@ function renderMap(){
     map = L.map(box, { zoomControl:true, attributionControl:true, scrollWheelZoom:false }).setView([64.9, -19.5], 6);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:13, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者' }).addTo(map);
     mapLayers = L.layerGroup().addTo(map);
+    map.createPane('pts').style.zIndex = 650;   // 监控点画在景点星号上面，风险颜色不被挡住
   }
   mapLayers.clearLayers();
   const lg = curLeg(), b = EV[lg.id][S.day], d0 = dayStart(S.day), css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
@@ -591,10 +663,37 @@ function renderMap(){
   L.polyline(lg.line, { color:'#e9eef7', weight:3, opacity:.95, interactive:false }).addTo(mapLayers);
   for (const id of lg.pts){ const p = PTS[id], z = b ? hz(id, d0 + b.path[id]*HOUR) : null, col = z ? css('--l' + z.L) : '#6f7d97', o = D.obs && D.obs[p.st];
     const pop = h('div', null, h('b', { text:ptName(id) }), p.is ? ' ' + p.is : '', h('br'), z ? [lvEl(z.L), ' ' + (b ? hh(b.path[id]) + ' 前后' : ''), z.it.length ? h('div', { text:z.it[0].txt }) : null] : '没有预报', o && o.fg != null ? h('div', { text:'实测阵风 ' + num(o.fg) + ' m/s（' + hm(o.t) + '）' }) : null);
-    L.circleMarker([p.lat, p.lon], { radius:7, color:'#0b1220', weight:2, fillColor:col, fillOpacity:1 }).bindPopup(pop).addTo(mapLayers); }
+    L.circleMarker([p.lat, p.lon], { pane:'pts', radius:7, color:'#0b1220', weight:2, fillColor:col, fillOpacity:1 }).bindPopup(pop).addTo(mapLayers); }
+  // 景点：和监控点同一处的，在圆点右上角挂一个星号；其余画在自己的位置
+  poiMk = {}; const byAt = {};
+  for (const id of lg.poi){ const p = POI[id];
+    if (p.at && lg.pts.includes(p.at)) (byAt[p.at] = byAt[p.at] || []).push(id);
+    else poiMk[id] = L.marker([p.lat, p.lon], { title:p.n, icon:L.divIcon({ className:'poi-ic' + (p.k === 'no' ? ' no' : ''), html:STAR, iconSize:[28,28], iconAnchor:[14,14], popupAnchor:[0,-8] }) }).bindPopup(poiPop([id])).addTo(mapLayers); }
+  for (const at of Object.keys(byAt)){ const q = PTS[at], ids = byAt[at], m = L.marker([q.lat, q.lon], { title:ids.map(id => POI[id].n).join('、'), icon:L.divIcon({ className:'poi-ic', html:STAR, iconSize:[28,28], iconAnchor:[2,26], popupAnchor:[12,-20] }) }).bindPopup(poiPop(ids)).addTo(mapLayers); for (const id of ids) poiMk[id] = m; }
   if (G && G.lat != null){ L.circle([G.lat, G.lon], { radius:Math.min(G.acc || 0, 5000), color:css('--me'), weight:1, fillOpacity:.12, interactive:false }).addTo(mapLayers);
-    L.circleMarker([G.lat, G.lon], { radius:8, color:'#fff', weight:3, fillColor:css('--me'), fillOpacity:1 }).bindPopup('我的位置').addTo(mapLayers); }
-  if (mapFit){ mapFit = false; const bb = L.latLngBounds(lg.line); if (G && G.lat != null) bb.extend([G.lat, G.lon]); map.invalidateSize(); map.fitBounds(bb, { padding:[18,18] }); }
+    L.circleMarker([G.lat, G.lon], { pane:'pts', radius:8, color:'#fff', weight:3, fillColor:css('--me'), fillOpacity:1 }).bindPopup('我的位置').addTo(mapLayers); }
+  if (mapFit){ mapFit = false; const bb = L.latLngBounds(lg.line); for (const id of lg.poi) if (POI[id].k !== 'no') bb.extend([POI[id].lat, POI[id].lon]); if (G && G.lat != null) bb.extend([G.lat, G.lon]); map.invalidateSize(); map.fitBounds(bb, { padding:[18,18], animate:false }); }
+}
+
+/* ---------- 沿途景点 ---------- */
+const poiPop = ids => h('div', null, ids.map((id,i) => { const p = POI[id]; return h('div', { style:i ? 'margin-top:8px' : null }, h('b', { text:'★ ' + p.n }), p.is ? ' ' + p.is : '', h('div', { text:p.d }), p.w ? h('div', { class:'sub', text:'注意：' + p.w }) : null); }));
+const toMap = () => $('#map').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center' });
+function focusPoi(id){ const m = poiMk[id]; if (!map || !m) return; toMap(); map.invalidateSize(); map.setView(m.getLatLng(), Math.max(map.getZoom(), 10), { animate:false }); m.openPopup(); }
+function renderPoi(){
+  const lg = curLeg(), key = lg.id + (window.L ? '+' : '-'); if (key === poiKey) return; poiKey = key;
+  $('#poi-card').hidden = !lg.poi.length; if (!lg.poi.length) return;
+  $('#poi-sub').textContent = lg.n;
+  fill($('#poi'),
+    h('p', { class:'sub', text:'冬天天光短，开车的日子挑一两个就好。' + lg.poiNote + (window.L ? '点名字在地图上看位置。' : '') }),
+    h('ul', { class:'poi' }, lg.poi.map(id => { const p = POI[id], k = p.k || 'go', mark = h('i', { 'aria-hidden':'true', text:k === 'no' ? '☆' : '★' });
+      return h('li', null,
+        h('div', { class:'ph' }, window.L ? h('button', { class:'nm', type:'button', title:'在地图上看位置', onclick(){ focusPoi(id); } }, mark, p.n) : h('span', { class:'nm' }, mark, p.n),
+          p.is ? h('span', { class:'is', lang:'is', text:p.is }) : null, h('span', { class:'ptag', text:k === 'det' ? '绕路 · ' + p.det : k === 'no' ? '冬天不建议' : '顺路' })),
+        h('div', { class:'sub', text:p.d }),
+        p.w ? h('div', { class:'sub' }, h('b', { text:'注意：' }), p.w) : null,
+        h('div', null, h('a', { href:'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon, target:'_blank', rel:'noopener', text:'在谷歌地图里打开' }))); })),
+    window.L ? h('div', { class:'poi-foot' }, h('button', { class:'btn', type:'button', text:'地图回到全程', onclick(){ mapFit = true; renderMap(); toMap(); } })) : null,
+    h('p', { class:'muted', style:'margin-top:10px', text:'景点是行前整理的，没有逐个核对今年的营业时间和门票，去之前再查一下。路能不能走，以上面的评级和公路局路况为准。' }));
 }
 
 /* ---------- 沿途逐小时 ---------- */
